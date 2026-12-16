@@ -32,7 +32,7 @@ jobs:
       EDGAR_TEST_DB_URL: postgres://edgar_test:edgar_test@localhost:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@v4
@@ -55,7 +55,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@v4
@@ -88,7 +88,7 @@ jobs:
       EDGAR_TEST_DB_URL: postgres://edgar_test:edgar_test@localhost:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Gesamttest als root (Inventar, Aufgaben, Kiosk)
@@ -134,7 +134,7 @@ jobs:
       HAS_SIGNING: ${{ secrets.CODESIGN_PFX_B64 != '' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: desktop/go.mod
       - name: vet und Tests
@@ -172,7 +172,7 @@ jobs:
       HAS_SIGNING: ${{ secrets.CODESIGN_PFX_B64 != '' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Version bestimmen
@@ -245,7 +245,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: SBOM (CycloneDX) für das Server-Programm
