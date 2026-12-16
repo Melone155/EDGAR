@@ -1,4 +1,4 @@
 # Cache für Windows-Update-Downloads (nginx)
-FROM nginx:1.27-alpine
+FROM nginx:1.29-alpine
 COPY deploy/docker/update-cache/default.conf.template /etc/nginx/templates/default.conf.template
 COPY deploy/docker/update-cache/cache-stats.sh /cache-stats.sh
