@@ -150,7 +150,7 @@ export function Enrollment() {
           <h3 className="section-title">Windows: einzelne Befehle</h3>
           <Snippet title="Installation per MSI (auch für GPO/Softwareverteilung)"
             text={`msiexec /i ${msi?.name ?? "edgar-agent-x64.msi"} /qn BOOTSTRAP=${created.bootstrapB64} ENROLLTOKEN=${created.token}`}
-            note="Der Agent registriert sich beim ersten Start selbst und löscht das Token danach. BOOTSTRAP und ENROLLTOKEN erscheinen nicht im MSI-Log." />
+            note="Der Agent registriert sich beim ersten Start selbst und löscht das Token danach. Ein ausführliches MSI-Protokoll (/l*v) enthält das Token: danach löschen." />
           <Snippet title="Alternativ manuell (PowerShell als Administrator)"
             text={`# edgar-agent.exe und bootstrap.json nach C:\\Program Files\\EDGAR\\Agent kopieren, dann:\ncd "C:\\Program Files\\EDGAR\\Agent"\n.\\edgar-agent.exe enroll --bootstrap .\\bootstrap.json --token ${created.token}\n.\\edgar-agent.exe service install\n.\\edgar-agent.exe status`} />
           <h3 className="section-title">Linux: einzelne Befehle</h3>

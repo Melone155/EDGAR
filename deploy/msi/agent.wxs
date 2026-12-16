@@ -6,7 +6,8 @@
   Installation (Administrator):
     msiexec /i edgar-agent-x64.msi BOOTSTRAP=<Base64 der bootstrap.json> ENROLLTOKEN=pt_... /qn
 
-  BOOTSTRAP und ENROLLTOKEN sind "Hidden": Sie erscheinen nicht im MSI-Log.
+  BOOTSTRAP und ENROLLTOKEN sind "Hidden", stehen aber beim Schreiben in die Registry
+  trotzdem in einem ausführlichen Protokoll (/l*v). Solche Protokolle danach löschen.
   Das MSI legt beide in HKLM\SOFTWARE\EDGAR\Agent ab (nur SYSTEM und
   Administratoren). Beim ersten Start registriert sich der Agent damit und
   löscht das Token anschließend.
@@ -85,12 +86,17 @@
       <!-- Registrierungsdaten nur schreiben, wenn sie übergeben wurden.
            Rechte: ausschließlich SYSTEM und Administratoren (ersetzt geerbte Rechte). -->
       <Component Id="EnrollData" Condition="BOOTSTRAP AND ENROLLTOKEN" Bitness="always64">
-        <RegistryKey Root="HKLM" Key="SOFTWARE\EDGAR\Agent" ForceCreateOnInstall="yes">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\EDGAR\Agent">
           <!-- SDDL statt Gruppennamen: sprachunabhängig (auf deutschem Windows heißt die Gruppe "Administratoren").
-               P = geerbte Rechte entfernen, KA = Vollzugriff, SY = SYSTEM, BA = Administratoren -->
-          <PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)" />
-          <RegistryValue Name="Bootstrap" Type="string" Value="[BOOTSTRAP]" KeyPath="yes" />
-          <RegistryValue Name="EnrollToken" Type="string" Value="[ENROLLTOKEN]" />
+               P = geerbte Rechte entfernen, KA = Vollzugriff, SY = SYSTEM, BA = Administratoren
+               An JEDEM Wert statt am Schlüssel: Windows Installer übernimmt die Rechte nur vom ersten
+               Eintrag, den es für den Schlüssel schreibt, und die Reihenfolge ist nicht festgelegt. -->
+          <RegistryValue Name="Bootstrap" Type="string" Value="[BOOTSTRAP]" KeyPath="yes">
+            <PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)" />
+          </RegistryValue>
+          <RegistryValue Name="EnrollToken" Type="string" Value="[ENROLLTOKEN]">
+            <PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)" />
+          </RegistryValue>
         </RegistryKey>
       </Component>
     </ComponentGroup>
