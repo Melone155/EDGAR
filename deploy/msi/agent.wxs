@@ -85,7 +85,7 @@
       <!-- Registrierungsdaten nur schreiben, wenn sie übergeben wurden.
            Rechte: ausschließlich SYSTEM und Administratoren (ersetzt geerbte Rechte). -->
       <Component Id="EnrollData" Condition="BOOTSTRAP AND ENROLLTOKEN" Bitness="always64">
-        <RegistryKey Root="HKLM" Key="SOFTWARE\EDGAR\Agent">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\EDGAR\Agent" ForceCreateOnInstall="yes">
           <!-- SDDL statt Gruppennamen: sprachunabhängig (auf deutschem Windows heißt die Gruppe "Administratoren").
                P = geerbte Rechte entfernen, KA = Vollzugriff, SY = SYSTEM, BA = Administratoren -->
           <PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)" />
