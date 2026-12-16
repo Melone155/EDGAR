@@ -31,7 +31,7 @@ jobs:
     env:
       EDGAR_TEST_DB_URL: postgres://edgar_test:edgar_test@localhost:5432/postgres?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -54,7 +54,7 @@ jobs:
   smoke-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -87,7 +87,7 @@ jobs:
     env:
       EDGAR_TEST_DB_URL: postgres://edgar_test:edgar_test@localhost:5432/postgres?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -133,7 +133,7 @@ jobs:
     env:
       HAS_SIGNING: ${{ secrets.CODESIGN_PFX_B64 != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: desktop/go.mod
@@ -171,7 +171,7 @@ jobs:
       WIX_VERSION: "5.0.2"
       HAS_SIGNING: ${{ secrets.CODESIGN_PFX_B64 != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -244,7 +244,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -296,7 +296,7 @@ jobs:
       matrix:
         image: [server, backup, update-cache, apt-cache]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
