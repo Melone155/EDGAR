@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Melone155/EDGAR/internal/release"
+	"github.com/Melone155/EDGAR/internal/server/agentpkg"
 )
 
 type Config struct {
@@ -50,6 +51,8 @@ type Config struct {
 
 	// DataDir: beschreibbares Verzeichnis (Agent-Versionen, später Repository).
 	DataDir string
+	// AgentPackagesDir: mitgelieferte Installationspakete (EDGAR_AGENT_PACKAGES_DIR).
+	AgentPackagesDir string
 	// UpdateKeys: öffentliche Schlüssel, mit denen Agent-Versionen signiert
 	// sein müssen (EDGAR_UPDATE_PUBLIC_KEYS, Base64, kommagetrennt).
 	UpdateKeys []ed25519.PublicKey
@@ -151,6 +154,7 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 
 	c.DataDir = def(getenv("EDGAR_DATA_DIR"), "/var/lib/edgar")
+	c.AgentPackagesDir = def(getenv("EDGAR_AGENT_PACKAGES_DIR"), agentpkg.DefaultDir)
 	if keys, err := release.ParseKeys(getenv("EDGAR_UPDATE_PUBLIC_KEYS")); err != nil {
 		errs = append(errs, fmt.Errorf("EDGAR_UPDATE_PUBLIC_KEYS: %w", err))
 	} else {

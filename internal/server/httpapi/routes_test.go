@@ -100,6 +100,7 @@ var publicRoutes = map[string]bool{
 	"POST /api/v1/auth/mfa":               true, // halbe Sitzung (eigene Prüfung)
 	"POST /api/v1/auth/totp/begin":        true, // halbe Sitzung
 	"POST /api/v1/auth/totp/confirm":      true, // halbe Sitzung
+	"GET /api/v1/agent-packages/{name}":   true, // Installationspakete ohne Geheimnisse
 }
 
 var paramRE = regexp.MustCompile(`\{[^}]+\}`)

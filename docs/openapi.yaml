@@ -273,6 +273,19 @@ paths:
       summary: Server-URL und CA-Zertifikat für die Agent-Installation
       responses: { "200": { $ref: "#/components/responses/OK" } }
 
+  /api/v1/agent-packages:
+    get:
+      tags: [Geräte]
+      summary: Mitgelieferte Installationspakete (Agent, Kiosk) mit SHA-256 auflisten
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/agent-packages/{name}:
+    get:
+      tags: [Geräte]
+      summary: Installationspaket herunterladen (ohne Anmeldung)
+      security: []
+      parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Paketdatei }, default: { $ref: "#/components/responses/Fehler" } }
+
   /api/v1/agent-releases:
     get:
       tags: [Agent-Updates]

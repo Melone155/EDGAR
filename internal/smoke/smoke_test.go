@@ -36,6 +36,7 @@ import (
 	"github.com/Melone155/EDGAR/internal/kioskipc"
 	"github.com/Melone155/EDGAR/internal/server/agentapi"
 	"github.com/Melone155/EDGAR/internal/server/agentless"
+	"github.com/Melone155/EDGAR/internal/server/agentpkg"
 	"github.com/Melone155/EDGAR/internal/server/audit"
 	"github.com/Melone155/EDGAR/internal/server/auth"
 	srvcfg "github.com/Melone155/EDGAR/internal/server/config"
@@ -176,7 +177,17 @@ func TestSmokeUI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	web := &httpapi.Server{Agentless: alSvc, Cfg: cfg, Pool: pool, Audit: auditLog, Auth: authSvc, Log: logger, Web: webapp.Handler(),
+	pkgDir := t.TempDir()
+	for _, n := range []string{"edgar-agent-0.1.0-x64.msi", "edgar-agent_0.1.0_amd64.deb"} {
+		if err := os.WriteFile(filepath.Join(pkgDir, n), []byte("paket"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pkgs, err := agentpkg.Scan(pkgDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := &httpapi.Server{AgentPackages: pkgs, Agentless: alSvc, Cfg: cfg, Pool: pool, Audit: auditLog, Auth: authSvc, Log: logger, Web: webapp.Handler(),
 		Devices: devSvc, Hub: hub, Releases: relSvc, Tasks: taskstore.New(pool, auditLog), Repo: repoSvc, Jobs: jobSvc, Kiosk: kioskSvc, Patches: patchSvc, OnUpdateScan: agentSrv.RequestUpdateScan, Vuln: vulnSvc, Security: secSvc, OnSecurityRefresh: agentSrv.RequestSecurityRefresh, OSD: osdSvc,
 		OnUpdatesChanged: func() { agentSrv.NotifyUpdates(context.Background()) },
 		OnJobsCreated:    func(ids []string) { agentSrv.PushJobs(context.Background(), ids) },

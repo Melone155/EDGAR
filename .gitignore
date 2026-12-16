@@ -23,6 +23,8 @@ web/app/dist/*
 *.exe
 *.msi
 *.deb
+/deploy/docker/agents/*
+!/deploy/docker/agents/.gitkeep
 *.tsbuildinfo
 *.test
 *.out

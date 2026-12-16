@@ -32,10 +32,11 @@ Einzelthemen stehen in den Modulhandbüchern:
 1. *Geräte → Registrierung*:
    - Bootstrap-Datei herunterladen
    - Registrierungstoken erzeugen (Gültigkeit und Anzahl der Geräte begrenzen, z. B. 7 Tage / 50 Geräte für eine Abteilung)
-2. **Windows:** MSI per GPO/Softwareverteilung oder von Hand. Den Befehl mit `BOOTSTRAP` und `ENROLLTOKEN` zeigt die Seite an. Das Token wird nach der Registrierung vom Gerät gelöscht.
-3. **Debian/Ubuntu:** .deb und `enroll.json`, siehe `linux-agent.md`. Ohne Agent: *Agentlose Geräte*, siehe `agentlos-ssh.md`.
-4. Das Gerät erscheint nach wenigen Sekunden in der Geräteliste, mit Inventar nach dem ersten Bericht.
-5. Tokens, die nicht mehr gebraucht werden, widerrufen.
+2. **Am einfachsten:** Nach dem Erzeugen des Tokens zeigt die Seite fertige Skripte für Windows (`edgar-install.ps1`) und Debian/Ubuntu (`edgar-install.sh`). Sie laden den Agenten vom Server, prüfen die SHA-256-Summe, installieren und registrieren ihn. Auf bereits registrierten Geräten aktualisieren sie nur den Agenten. Die Pakete lassen sich dort auch einzeln herunterladen. Die Skripte enthalten das Token: nach Gebrauch löschen.
+3. **Windows von Hand:** MSI per GPO/Softwareverteilung oder von Hand. Den Befehl mit `BOOTSTRAP` und `ENROLLTOKEN` zeigt die Seite an. Das Token wird nach der Registrierung vom Gerät gelöscht.
+4. **Debian/Ubuntu von Hand:** .deb und `enroll.json`, siehe `linux-agent.md`. Ohne Agent: *Agentlose Geräte*, siehe `agentlos-ssh.md`.
+5. Das Gerät erscheint nach wenigen Sekunden in der Geräteliste, mit Inventar nach dem ersten Bericht.
+6. Tokens, die nicht mehr gebraucht werden, widerrufen.
 
 **Gerät sperren** (verloren, ausgemustert, verdächtig): *Geräte* → Gerät → *Sperren*. Das Gerät wird sofort getrennt. Hinterlegte BitLocker-Schlüssel bleiben abrufbar.
 

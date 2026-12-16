@@ -61,8 +61,10 @@ type win32VideoController struct {
 	DriverVersion *string
 	AdapterRAM    *uint32
 }
+
+// WMI liefert uint16-Felder über COM als 32-Bit-Werte mit Vorzeichen (VT_I4).
 type wmiMonitorID struct {
-	ManufacturerName, UserFriendlyName, SerialNumberID []uint16
+	ManufacturerName, UserFriendlyName, SerialNumberID []int32
 }
 type win32Tpm struct {
 	IsEnabled_InitialValue, IsActivated_InitialValue bool
@@ -85,6 +87,21 @@ func str(p *string) string {
 	return strings.TrimSpace(*p)
 }
 
+// safeWMI wandelt eine Panic der WMI-Bibliothek (unerwarteter Datentyp) in einen
+// Fehler um: Ein einzelner Inventarbereich darf den Agenten nicht beenden.
+func safeWMI(f func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("WMI-Abfrage: %v", r)
+		}
+	}()
+	return f()
+}
+
+func queryNS(query string, dst any, ns string) error {
+	return safeWMI(func() error { return wmi.QueryNamespace(query, dst, ns) })
+}
+
 func collect(ctx context.Context, inv *Inventory) {
 	fail := func(area string, err error) {
 		inv.Errors = append(inv.Errors, fmt.Sprintf("%s: %v", area, err))
@@ -95,9 +112,9 @@ func collect(ctx context.Context, inv *Inventory) {
 		}
 		var err error
 		if len(ns) > 0 {
-			err = wmi.QueryNamespace(query, dst, ns[0])
+			err = queryNS(query, dst, ns[0])
 		} else {
-			err = wmi.Query(query, dst)
+			err = safeWMI(func() error { return wmi.Query(query, dst) })
 		}
 		if err != nil {
 			fail(area, err)
@@ -211,13 +228,13 @@ func collect(ctx context.Context, inv *Inventory) {
 	}
 	// Monitore: auf Servern/VMs oft leer; Fehler hier nicht melden.
 	var mons []wmiMonitorID
-	if err := wmi.QueryNamespace("SELECT ManufacturerName, UserFriendlyName, SerialNumberID FROM WmiMonitorID", &mons, `root\wmi`); err == nil {
+	if err := queryNS("SELECT ManufacturerName, UserFriendlyName, SerialNumberID FROM WmiMonitorID", &mons, `root\wmi`); err == nil {
 		for _, m := range mons {
 			inv.Monitors = append(inv.Monitors, Monitor{Manufacturer: u16(m.ManufacturerName), Model: u16(m.UserFriendlyName), Serial: u16(m.SerialNumberID)})
 		}
 	}
 	var tpm []win32Tpm
-	if err := wmi.QueryNamespace("SELECT IsEnabled_InitialValue, IsActivated_InitialValue, SpecVersion FROM Win32_Tpm", &tpm, `root\cimv2\Security\MicrosoftTpm`); err != nil {
+	if err := queryNS("SELECT IsEnabled_InitialValue, IsActivated_InitialValue, SpecVersion FROM Win32_Tpm", &tpm, `root\cimv2\Security\MicrosoftTpm`); err != nil {
 		fail("tpm", err) // ohne Administratorrechte nicht lesbar; als SYSTEM ok
 	} else if len(tpm) > 0 {
 		inv.TPM = &TPM{Present: true, Enabled: tpm[0].IsEnabled_InitialValue, Activated: tpm[0].IsActivated_InitialValue, SpecVersion: tpm[0].SpecVersion}
@@ -241,7 +258,7 @@ func collect(ctx context.Context, inv *Inventory) {
 	inv.Software = installedSoftware(fail)
 }
 
-func u16(a []uint16) string {
+func u16(a []int32) string {
 	b := make([]rune, 0, len(a))
 	for _, c := range a {
 		if c == 0 {

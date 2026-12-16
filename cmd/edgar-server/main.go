@@ -30,6 +30,7 @@ import (
 
 	"github.com/Melone155/EDGAR/internal/server/agentapi"
 	"github.com/Melone155/EDGAR/internal/server/agentless"
+	"github.com/Melone155/EDGAR/internal/server/agentpkg"
 	"github.com/Melone155/EDGAR/internal/server/audit"
 	"github.com/Melone155/EDGAR/internal/server/auth"
 	"github.com/Melone155/EDGAR/internal/server/config"
@@ -256,7 +257,11 @@ func serve(args []string) error {
 		patchSvc.OnChange = agentSrv.NotifyPatches
 		g.Go(func() error { return agentSrv.ListenAndServe(ctx) })
 
-		srv := &httpapi.Server{Cfg: cfg, Pool: pool, Audit: auditLog, Auth: authSvc, Log: log, Web: webapp.Handler(), Devices: devSvc, Hub: hub, Kiosk: kioskSvc, Patches: patchSvc, OnUpdateScan: agentSrv.RequestUpdateScan, Vuln: vulnSvc, Security: secSvc, OnSecurityRefresh: agentSrv.RequestSecurityRefresh, OSD: osdSvc, Agentless: agentlessSvc,
+		pkgs, err := agentpkg.Scan(cfg.AgentPackagesDir)
+		if err != nil {
+			log.Warn("Agent-Pakete nicht lesbar, Download in der Oberfläche nicht verfügbar", "verzeichnis", cfg.AgentPackagesDir, "fehler", err)
+		}
+		srv := &httpapi.Server{AgentPackages: pkgs, Cfg: cfg, Pool: pool, Audit: auditLog, Auth: authSvc, Log: log, Web: webapp.Handler(), Devices: devSvc, Hub: hub, Kiosk: kioskSvc, Patches: patchSvc, OnUpdateScan: agentSrv.RequestUpdateScan, Vuln: vulnSvc, Security: secSvc, OnSecurityRefresh: agentSrv.RequestSecurityRefresh, OSD: osdSvc, Agentless: agentlessSvc,
 			Releases: relSvc, OnUpdatesChanged: func() { agentSrv.NotifyUpdates(context.Background()) },
 			Tasks: taskSvc, Repo: repoSvc, Jobs: jobSvc,
 			OnJobsCreated:   func(ids []string) { agentSrv.PushJobs(context.Background(), ids) },

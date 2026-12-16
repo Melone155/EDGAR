@@ -3,9 +3,10 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createColumnHelper } from "@tanstack/react-table";
 import { Check, Copy, Download, KeyRound } from "lucide-react";
-import { api, get, type EnrollmentToken } from "../api";
+import { api, get, type AgentPackage, type EnrollmentToken } from "../api";
 import { fmtTime } from "../format";
 import { DataGrid } from "../grid";
+import { linuxPaste, linuxScript, packageUrl, windowsScript } from "../installScripts";
 import { Badge, Card, ErrorBox, Field, PageHeader, Spinner } from "../ui";
 
 export const tokenState = (t: EnrollmentToken) =>
@@ -30,11 +31,27 @@ function Snippet({ title, text, note }: { title: string; text: string; note?: st
   );
 }
 
+function saveFile(name: string, text: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/octet-stream" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+const packageLabel = (p: AgentPackage) =>
+  p.os === "windows" ? "Windows: Agent und Kiosk (MSI)" : `Debian/Ubuntu ${p.arch}: ${p.kind === "agent" ? "Agent" : "Kiosk"} (.deb)`;
+
 interface Created { token: string; info: EnrollmentToken; bootstrapB64: string }
 
 export function Enrollment() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["enrollment-tokens"], queryFn: () => get<{ items: EnrollmentToken[] }>("/api/v1/enrollment-tokens").then((r) => r.items) });
+  const pkgs = useQuery({ queryKey: ["agent-packages"], queryFn: () => get<{ items: AgentPackage[]; baseUrl: string }>("/api/v1/agent-packages") });
+  const items = pkgs.data?.items ?? [];
+  const baseUrl = pkgs.data?.baseUrl ?? "";
+  const msi = items.find((p) => p.os === "windows");
+  const debs = items.filter((p) => p.os === "linux" && p.kind === "agent");
   const [created, setCreated] = useState<Created | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -77,13 +94,14 @@ export function Enrollment() {
   return (
     <>
       <PageHeader title="Registrierung" subtitle="Neue Geräte aufnehmen: Agent installieren und mit einem kurzlebigen Token registrieren" />
-      <ErrorBox error={q.error ?? error} />
+      <ErrorBox error={q.error ?? pkgs.error ?? error} />
       <div className="grid-2">
-        <Card title="1. Bootstrap-Datei">
+        <Card title="Bootstrap-Datei (nur für manuelle Installation)">
           <p>Enthält die Adresse des Agent-Ports und das Zertifikat der Geräte-CA – <strong>kein Geheimnis</strong>. Sie wird zusammen mit dem Agenten verteilt; beim MSI ist sie im Befehl enthalten.</p>
           <a className="button" href="/api/v1/agent/bootstrap"><Download size={15} /> bootstrap.json herunterladen</a>
         </Card>
-        <Card title="2. Registrierungstoken erzeugen">
+        <Card title="Registrierungstoken und Installationsskript erzeugen">
+          {items.length > 0 && <p className="muted">Danach erscheint ein fertiges Skript, das den Agenten lädt, installiert und registriert.</p>}
           <form onSubmit={create}>
             <Field label="Beschreibung"><input name="description" maxLength={200} placeholder="z. B. Rollout Buchhaltung" /></Field>
             <div className="form-grid">
@@ -95,21 +113,52 @@ export function Enrollment() {
         </Card>
       </div>
 
+      {pkgs.data && (
+        <Card title="Agent herunterladen">
+          {items.length === 0
+            ? <p className="muted">Dieses Server-Image enthält keine Agent-Pakete. In den veröffentlichten Images sind sie enthalten.</p>
+            : items.map((p) => (
+              <p key={p.name}>
+                <a className="button" href={packageUrl("", p)} download={p.name}><Download size={15} /> {packageLabel(p)}</a>{" "}
+                <span className="muted small">{p.name}, {(p.size / 1e6).toFixed(1).replace(".", ",")} MB</span>
+              </p>
+            ))}
+        </Card>
+      )}
+
       {created && (
         <Card title="Neues Token – wird nur jetzt angezeigt" className="token-card">
           <div className="snippet-head"><code className="secret" data-token>{created.token}</code><CopyButton text={created.token} /></div>
           <p className="muted">Gültig bis {fmtTime(created.info.expiresAt)}, für {created.info.maxUses} Gerät(e). Nach dem Schließen der Seite ist der Klartext nicht mehr abrufbar.</p>
-          <Snippet title="Installation per MSI (empfohlen, auch für GPO/Softwareverteilung)"
-            text={`msiexec /i edgar-agent-x64.msi /qn BOOTSTRAP=${created.bootstrapB64} ENROLLTOKEN=${created.token}`}
+          {msi && (() => {
+            const ps = windowsScript({ ...created, baseUrl }, msi);
+            return <>
+              <h3 className="section-title">Windows: fertiges Skript</h3>
+              <button type="button" className="primary" onClick={() => saveFile("edgar-install.ps1", "\ufeff" + ps.replaceAll("\n", "\r\n"))}><Download size={15} /> edgar-install.ps1 herunterladen</button>
+              <Snippet title="Oder in PowerShell (als Administrator) einfügen" text={ps}
+                note="Datei: auf dem Gerät Rechtsklick → „Mit PowerShell ausführen“. Das Skript enthält das Token, deshalb nach Gebrauch löschen." />
+            </>;
+          })()}
+          {debs.length > 0 && (() => {
+            const sh = linuxScript({ ...created, baseUrl }, debs);
+            return <>
+              <h3 className="section-title">Linux (Debian, Ubuntu): fertiges Skript</h3>
+              <button type="button" className="primary" onClick={() => saveFile("edgar-install.sh", sh)}><Download size={15} /> edgar-install.sh herunterladen</button>
+              <Snippet title="Oder ins Terminal einfügen" text={linuxPaste(sh)} note="Datei: als root mit „bash edgar-install.sh“ ausführen. Das Skript enthält das Token, deshalb nach Gebrauch löschen." />
+            </>;
+          })()}
+          <h3 className="section-title">Windows: einzelne Befehle</h3>
+          <Snippet title="Installation per MSI (auch für GPO/Softwareverteilung)"
+            text={`msiexec /i ${msi?.name ?? "edgar-agent-x64.msi"} /qn BOOTSTRAP=${created.bootstrapB64} ENROLLTOKEN=${created.token}`}
             note="Der Agent registriert sich beim ersten Start selbst und löscht das Token danach. BOOTSTRAP und ENROLLTOKEN erscheinen nicht im MSI-Log." />
           <Snippet title="Alternativ manuell (PowerShell als Administrator)"
             text={`# edgar-agent.exe und bootstrap.json nach C:\\Program Files\\EDGAR\\Agent kopieren, dann:\ncd "C:\\Program Files\\EDGAR\\Agent"\n.\\edgar-agent.exe enroll --bootstrap .\\bootstrap.json --token ${created.token}\n.\\edgar-agent.exe service install\n.\\edgar-agent.exe status`} />
-          <h3 className="section-title">Linux (Debian, Ubuntu)</h3>
+          <h3 className="section-title">Linux: einzelne Befehle</h3>
           <Snippet title="Einzelnes Gerät (Terminal)"
-            text={`sudo apt install ./edgar-agent_<version>_amd64.deb\nsudo edgar-agent enroll --bootstrap-b64 ${created.bootstrapB64} --token ${created.token}\nsudo edgar-agent status`}
+            text={`sudo apt install ./edgar-agent_${debs[0]?.version ?? "<version>"}_amd64.deb\nsudo edgar-agent enroll --bootstrap-b64 ${created.bootstrapB64} --token ${created.token}\nsudo edgar-agent status`}
             note="Das Paket richtet den systemd-Dienst ein; nach der Registrierung startet er neu. Für arm64-Geräte das Paket „…_arm64.deb“ verwenden. Optional für den Software-Kiosk am Desktop: sudo apt install ./edgar-kiosk_<version>_amd64.deb" />
           <Snippet title="Verteilung (Skript, z. B. per SSH/Ansible) – Registrierung beim ersten Start"
-            text={`printf '%s' '{"bootstrap":"${created.bootstrapB64}","token":"${created.token}"}' | sudo install -D -m 600 -o root -g root /dev/stdin /etc/edgar-agent/enroll.json\nsudo apt install -y ./edgar-agent_<version>_amd64.deb`}
+            text={`printf '%s' '{"bootstrap":"${created.bootstrapB64}","token":"${created.token}"}' | sudo install -D -m 600 -o root -g root /dev/stdin /etc/edgar-agent/enroll.json\nsudo apt install -y ./edgar-agent_${debs[0]?.version ?? "<version>"}_amd64.deb`}
             note="Der Agent liest /etc/edgar-agent/enroll.json (nur root, Rechte 600), registriert sich und löscht die Datei danach." />
           <button type="button" onClick={() => setCreated(null)}>Ausblenden</button>
         </Card>

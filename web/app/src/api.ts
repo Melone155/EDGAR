@@ -54,6 +54,11 @@ export interface User {
   createdAt: string; lastLoginAt: string | null;
 }
 
+export interface AgentPackage {
+  name: string; kind: "agent" | "kiosk"; os: "windows" | "linux"; arch: "amd64" | "arm64";
+  version: string; size: number; sha256: string;
+}
+
 export type AuthState = "ok" | "mfa_required" | "totp_enrollment_required" | "password_change_required";
 
 export interface Me { state: AuthState; csrfToken: string; authMethod?: string; user?: User }

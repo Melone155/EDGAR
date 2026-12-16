@@ -187,7 +187,8 @@ setValue(input("description"), "Smoke-Test");
 setValue(input("maxUses"), "1");
 click(await button("Token erzeugen"));
 const token = (await waitFor("Token", () => /^pt_/.test(document.querySelector("code[data-token]")?.textContent ?? "") && document.querySelector("code[data-token]"))).textContent.trim();
-await waitFor("Befehle", () => byText("pre.code-block", `ENROLLTOKEN=${token}`) && byText("pre.code-block", "msiexec /i edgar-agent-x64.msi /qn BOOTSTRAP="));
+await waitFor("Befehle", () => byText("pre.code-block", `ENROLLTOKEN=${token}`) && byText("pre.code-block", "msiexec /i edgar-agent-0.1.0-x64.msi /qn BOOTSTRAP="));
+await waitFor("Installationsskripte und Downloads", () => byText("pre.code-block", "Invoke-WebRequest") && byText("pre.code-block", "EDGAR_ENDE") && document.querySelector("a[href='/api/v1/agent-packages/edgar-agent-0.1.0-x64.msi']"));
 console.log("TOKEN=" + token);
 
 step("6 Gerät erscheint online, Testring");

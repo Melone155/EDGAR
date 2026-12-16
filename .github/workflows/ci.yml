@@ -241,6 +241,17 @@ jobs:
             dist/edgar-kiosk.exe
             dist/edgar-release.exe
             dist/*.msi
+      - name: MSI probeweise installieren und entfernen
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem dist/*.msi).FullName
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 60; throw "Installation: $($p.ExitCode)" }
+          Get-Service EdgarAgent | Format-List Name, Status, StartType
+          & "$env:ProgramFiles\EDGAR\Agent\edgar-agent.exe" version
+          $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Deinstallation: $($p.ExitCode)" }
+          if (Get-Service EdgarAgent -ErrorAction SilentlyContinue) { throw 'Dienst noch vorhanden' }
 
   build:
     needs: test
@@ -288,7 +299,7 @@ jobs:
   # Fertige Images nach ghcr.io veröffentlichen, nur nach bestandenen Prüfungen:
   #   Push auf main -> :edge      Tag vX.Y.Z -> :X.Y.Z, :X.Y und :latest
   publish:
-    needs: [test, build]
+    needs: [test, build, linux-agent, agent-msi]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -299,6 +310,22 @@ jobs:
         image: [server, backup, update-cache, apt-cache]
     steps:
       - uses: actions/checkout@v7
+      # Agent-Pakete ins Server-Image legen (Download unter "Registrierung")
+      - if: matrix.image == 'server'
+        uses: actions/download-artifact@v8
+        with:
+          name: agent-windows
+          path: deploy/docker/agents
+      - if: matrix.image == 'server'
+        uses: actions/download-artifact@v8
+        with:
+          name: agent-linux
+          path: deploy/docker/agents
+      - if: matrix.image == 'server'
+        run: |
+          rm -f deploy/docker/agents/*.exe
+          ls -la deploy/docker/agents
+          ls deploy/docker/agents/edgar-agent-*-x64.msi deploy/docker/agents/edgar-agent_*_amd64.deb deploy/docker/agents/edgar-agent_*_arm64.deb
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:

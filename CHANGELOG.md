@@ -7,3 +7,8 @@ Notable changes to this project are documented here. The format is based on [Kee
 ### Added
 
 - Initial public version: server, Windows and Linux agent, web UI, admin client and software kiosk
+- Agent packages and ready-made install scripts (PowerShell, Bash) on the enrollment page
+
+### Fixed
+
+- Windows agent crashed while reading monitor details

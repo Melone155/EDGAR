@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Melone155/EDGAR/internal/server/agentless"
+	"github.com/Melone155/EDGAR/internal/server/agentpkg"
 	"github.com/Melone155/EDGAR/internal/server/audit"
 	"github.com/Melone155/EDGAR/internal/server/auth"
 	"github.com/Melone155/EDGAR/internal/server/config"
@@ -38,6 +39,8 @@ type Server struct {
 	// Releases: Agent-Versionen; OnUpdatesChanged benachrichtigt verbundene Agenten.
 	Releases         *releases.Service
 	OnUpdatesChanged func()
+	// AgentPackages: Installationspakete zum Herunterladen (leer = nicht im Image enthalten)
+	AgentPackages []agentpkg.Package
 	// Aufgaben, Repository, Aufträge
 	Tasks             *taskstore.Service
 	Repo              *repo.Service
@@ -79,6 +82,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerOIDCRoutes(mux)
 	s.registerDeviceRoutes(mux)
 	s.registerReleaseRoutes(mux)
+	s.registerAgentPackageRoutes(mux)
 	s.registerTaskRoutes(mux)
 	s.registerKioskRoutes(mux)
 	s.registerPatchRoutes(mux)

@@ -34,6 +34,9 @@ RUN mkdir -p /out/data && chown 65532:65532 /out/data && chmod 750 /out/data
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/edgar-server /usr/local/bin/edgar-server
 COPY --from=build --chown=65532:65532 /out/data /var/lib/edgar
+# Installationspakete für den Download in der Oberfläche. Legt die CI vor dem Bauen
+# ab; ohne Pakete bleibt der Ordner leer und die Oberfläche blendet Downloads aus.
+COPY deploy/docker/agents /usr/local/share/edgar/agents
 USER nonroot:nonroot
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
