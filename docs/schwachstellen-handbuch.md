@@ -4,14 +4,14 @@
 | Plattform | Grundlage am Gerät | Feed | Erkennung |
 |---|---|---|---|
 | Debian, Ubuntu | installierte Pakete mit **Quellpaket und -version** (dpkg) | OSV (Debian Security Tracker, Ubuntu USN/OVAL) | **sicher** |
-| Windows (Betriebssystem, Office über Microsoft Update) | **fehlende Updates** aus der Update-Suche (KB-Nummern) | MSRC (Microsoft, monatlich) | **sicher** |
+| Windows (Betriebssystem, Office über Microsoft Update) | **installierter Windows-Build** und **fehlende Updates** aus der Update-Suche (KB-Nummern) | MSRC (Microsoft, monatlich) | **sicher** |
 | Windows-Drittsoftware | Softwareliste (Name, Version) über **Software-Zuordnungen** | NVD (CPE-Bereiche) | **wahrscheinlich** |
 
 Der Abgleich läuft alle 10 Minuten neu, nach jedem Inventar und jeder Update-Suche. Die Feeds lädt der Worker täglich (Neuladen von Hand: Schwachstellen → Feeds). Ein Befund verschwindet beim nächsten Abgleich, sobald das Gerät eine behobene Version oder das Update meldet.
 
 ## Erkennungsgenauigkeit: „sicher“ und „wahrscheinlich“
 - **Sicher (Linux):** Debian und Ubuntu führen für jede Schwachstelle je Release die Paketversion, die sie behebt. Verglichen wird die installierte Quellpaket-Version nach den Regeln von dpkg (Epoche, Revision, `~`). Das ist dieselbe Grundlage wie bei `debsecan` oder dem Ubuntu-Tool `pro fix`. Schwachstellen, für die die Distribution (noch) keinen Fix hat, erscheinen mit „kein Fix bekannt“. Darunter sind viele, die Debian als „unimportant“ einstuft. Filter „Behoben durch“ nutzen.
-- **Sicher (Windows):** Microsoft nennt je CVE die behebenden KB-Updates. Fehlt eines davon laut Windows-Update-Suche des Geräts, ist das Gerät betroffen. Das ist zuverlässiger als ein Abgleich über Softwarenamen. Grenzen: Ohne aktuelle Update-Suche gibt es keinen Befund. Abgelehnte Updates bleiben als Befund stehen, was gewollt ist.
+- **Sicher (Windows):** Microsoft nennt je CVE die behebenden KB-Updates. Fehlt eines davon laut Windows-Update-Suche des Geräts, ist das Gerät betroffen. Zusätzlich wird der installierte Build (z. B. 26100.1742) mit dem Build verglichen, der die Schwachstelle behebt. Das findet auch die Lücken übersprungener Monate, denn Windows meldet nur das neueste kumulative Update als fehlend. Grenzen: Berücksichtigt werden nur die geladenen MSRC-Monate (Standard 24). Ohne erfolgreiche Update-Suche fehlen Befunde für Office und andere Microsoft-Produkte; der Reiter „Schwachstellen“ weist darauf hin. Abgelehnte Updates bleiben als Befund stehen, was gewollt ist.
 - **Wahrscheinlich (Drittsoftware):** Der Softwarename aus der Registry wird über eine Zuordnung (regulärer Ausdruck → Hersteller/Produkt im CPE-Namen) mit den Versionsbereichen der NVD verglichen. Unscharf ist das, weil Namen und Versionsschemata der Hersteller nicht einheitlich sind und NVD-Daten mitunter zu weit oder zu eng gefasst sind. Einträge der NVD ohne Versionsangabe („alle Versionen“) werden bewusst nicht verwendet. **Befunde vor dem Handeln prüfen.**
 
 ## Ansichten

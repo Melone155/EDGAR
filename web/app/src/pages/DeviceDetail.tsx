@@ -81,7 +81,7 @@ export function DeviceDetail() {
       </nav>
 
       {tab === "updates" && <DeviceUpdates deviceId={id} online={d.online || d.mode === "ssh"} />}
-      {tab === "schwachstellen" && <DeviceVulns deviceId={id} />}
+      {tab === "schwachstellen" && <DeviceVulns deviceId={id} osFamily={d.osFamily} />}
       {tab === "sicherheit" && <DeviceSecurity deviceId={id} osFamily={d.osFamily} online={d.online} />}
       {tab === "updates" || tab === "schwachstellen" || tab === "sicherheit" ? null : tab !== "ausfuehrungen" && !inv ? <Card><Empty>Noch kein Inventar übermittelt.</Empty></Card> : (
         <>

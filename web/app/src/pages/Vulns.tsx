@@ -172,7 +172,7 @@ export function FixCell({ a }: { a: VulnAffected }) {
   if (a.kind === "kb") {
     return (
       <span className="small">
-        <Link to={`/updates?tab=katalog`}>{a.fixedBy}</Link>{" "}
+        {a.updateId ? <Link to={`/updates?tab=katalog`}>{a.fixedBy}</Link> : `${a.fixedBy} oder neuer`}{" "}
         {a.updateId ? (a.approved ? <Badge tone="ok">freigegeben</Badge> : <Badge tone="warn">nicht freigegeben</Badge>) : null}
       </span>
     );

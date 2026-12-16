@@ -3,6 +3,7 @@ package vuln
 import (
 	"archive/zip"
 	"bytes"
+	"slices"
 	"testing"
 )
 
@@ -94,6 +95,31 @@ func TestParseMSRC(t *testing.T) {
 	r := rs[0]
 	if r.ID != "CVE-2026-21001" || r.Severity != "critical" || *r.CVSS != 8.8 || len(r.KBs) != 2 || r.KBs[0] != "KB5050001" || r.KBs[1] != "KB5050002" || r.Published == nil {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestMSRCIndexSortsByMonth(t *testing.T) {
+	idx, err := parseMSRCIndex([]byte(`{"value":[
+ {"ID":"2026-Dec","CurrentReleaseDate":"2026-12-10T08:00:00Z"},{"ID":"2000-Feb","CurrentReleaseDate":"2026-12-11T08:00:00Z"},{"ID":"2025-Jun","CurrentReleaseDate":"2025-07-01T08:00:00Z"}]}`))
+	if err != nil || len(idx) != 3 || idx[0].id != "2000-Feb" || idx[1].id != "2025-Jun" || idx[2].id != "2026-Dec" {
+		t.Fatalf("%+v %v", idx, err)
+	}
+}
+
+func TestParseMSRCBuilds(t *testing.T) {
+	rs, err := ParseMSRC([]byte(`{"ProductTree":{"FullProductName":[{"ProductID":"1","Value":"Windows Server 2025"},{"ProductID":"2","Value":"Windows 11 Version 24H2 for x64-based Systems"},{"ProductID":"3","Value":"Microsoft Edge"}]},
+ "Vulnerability":[{"CVE":"CVE-2025-1","Remediations":[]},{"CVE":"CVE-2025-10001","Remediations":[
+  {"Type":2,"Description":{"Value":"5060841"},"ProductID":["1"],"SubType":"SecurityHotpatchUpdate","FixedBuild":"10.0.26100.4270"},
+  {"Type":2,"Description":{"Value":"5060842"},"ProductID":["1","2"],"SubType":"Security Update","FixedBuild":"10.0.26100.4349"},
+  {"Type":2,"Description":{"Value":"5047621"},"ProductID":["1"],"SubType":"ServicingStackUpdate","FixedBuild":"10.0.26100.2303"},
+  {"Type":2,"Description":{"Value":"5060000"},"ProductID":["1"],"FixedBuild":"1.000"},
+  {"Type":2,"Description":{"Value":"5060001"},"ProductID":["3"],"FixedBuild":"10.0.26100.1"}]}]}`))
+	if err != nil || len(rs) != 1 {
+		t.Fatal(rs, err)
+	}
+	want := []WinBuild{{Build: 26100, FixedRev: 4270, Server: true, KB: "KB5060842"}, {Build: 26100, FixedRev: 4349, KB: "KB5060842"}}
+	if !slices.Equal(rs[0].Builds, want) {
+		t.Fatalf("%+v", rs[0].Builds)
 	}
 }
 

@@ -46,7 +46,7 @@ try {
   $r = $searcher.Search("IsInstalled=0 and IsHidden=0")
   $list = foreach ($u in $r.Updates) {
     [pscustomobject]@{
-      id = $u.Identity.UpdateID; title = $u.Title; kb = ($u.KBArticleIDs | Select-Object -First 1)
+      id = $u.Identity.UpdateID; title = $u.Title; kb = [string]($u.KBArticleIDs | Select-Object -First 1)
       classes = @($u.Categories | Where-Object { $_.Type -eq 'UpdateClassification' } | ForEach-Object { $_.CategoryID })
       severity = [string]$u.MsrcSeverity; size = [int64]$u.MaxDownloadSize
       date = $u.LastDeploymentChangeTime.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); type = [int]$u.Type

@@ -208,6 +208,11 @@ func parseMSRCIndex(raw []byte) ([]msrcDocRef, error) {
 		if t == nil || v.ID == "" {
 			continue
 		}
+		// Die ID nennt den Monat ("2025-Jun"). Das Änderungsdatum taugt nicht zum Sortieren:
+		// Microsoft überarbeitet auch uralte Dokumente, die dann aktuelle Monate verdrängen.
+		if m, err := time.Parse("2006-Jan", v.ID); err == nil {
+			t = &m
+		}
 		out = append(out, msrcDocRef{id: v.ID, url: v.CvrfURL, date: *t})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].date.Before(out[j].date) })
@@ -226,6 +231,10 @@ func (s *Service) storeKB(ctx context.Context, recs []*Record) error {
 		for _, r := range recs {
 			for _, kb := range r.KBs {
 				batch.Queue("INSERT INTO vuln_kb (vuln_id, kb) VALUES ($1,$2) ON CONFLICT DO NOTHING", r.ID, kb)
+			}
+			for _, b := range r.Builds {
+				batch.Queue(`INSERT INTO vuln_build (vuln_id, build, server, fixed_rev, kb) VALUES ($1,$2,$3,$4,$5)
+					ON CONFLICT (vuln_id, build, server) DO UPDATE SET fixed_rev=EXCLUDED.fixed_rev, kb=EXCLUDED.kb`, r.ID, b.Build, b.Server, b.FixedRev, b.KB)
 			}
 		}
 		return tx.SendBatch(ctx, batch).Close()

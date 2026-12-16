@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,7 @@ type invDoc struct {
 	OS struct {
 		Name    string `json:"name"`
 		Version string `json:"version"`
+		Build   string `json:"build"` // Windows: 26100.1742
 	} `json:"os"`
 	Software []struct {
 		Name       string `json:"name"`
@@ -189,6 +191,7 @@ func (s *Service) matchLinux(ctx context.Context, inv invDoc) ([]Finding, error)
 
 func (s *Service) matchWindows(ctx context.Context, deviceID string, inv invDoc, maps []cpeMap) ([]Finding, error) {
 	var out []Finding
+	known := map[string]bool{}
 	// 1) fehlende KBs laut Update-Suche (MSRC): sicher
 	rows, err := s.pool.Query(ctx, `SELECT DISTINCT k.vuln_id, i.kb FROM device_update du
 		JOIN update_item i ON i.id = du.update_id
@@ -205,12 +208,36 @@ func (s *Service) matchWindows(ctx context.Context, deviceID string, inv invDoc,
 		}
 		f.Kind, f.Confidence, f.Item = "kb", "sicher", f.FixedBy
 		out = append(out, f)
+		known[f.VulnID] = true
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// 2) Drittsoftware über CPE-Zuordnung (NVD): wahrscheinlich
+	// 2) installierter Build älter als der Build mit dem Fix (MSRC): sicher. Findet auch
+	// Schwachstellen früherer Monate und braucht keine Update-Suche.
+	if build, rev, ok := winBuild(inv.OS.Build); ok {
+		rows, err := s.pool.Query(ctx, "SELECT vuln_id, kb FROM vuln_build WHERE build=$1 AND server=$2 AND fixed_rev>$3",
+			build, strings.Contains(inv.OS.Name, "Server"), rev)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			f := Finding{Kind: "kb", Confidence: "sicher", Item: "Windows", Installed: "Build " + inv.OS.Build}
+			if err := rows.Scan(&f.VulnID, &f.FixedBy); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if !known[f.VulnID] {
+				out = append(out, f)
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	// 3) Drittsoftware über CPE-Zuordnung (NVD): wahrscheinlich
 	type hit struct{ name, version string }
 	byProduct := map[[2]string][]hit{}
 	for _, a := range inv.Software {
@@ -253,6 +280,14 @@ func (s *Service) matchWindows(ctx context.Context, deviceID string, inv invDoc,
 		}
 	}
 	return out, nil
+}
+
+// winBuild zerlegt "26100.1742" in Build und Revision.
+func winBuild(s string) (build, rev int, ok bool) {
+	b, r, found := strings.Cut(s, ".")
+	build, err1 := strconv.Atoi(b)
+	rev, err2 := strconv.Atoi(r)
+	return build, rev, found && err1 == nil && err2 == nil
 }
 
 // storeFindings ersetzt die Befunde eines Geräts; first_seen bleibt erhalten.

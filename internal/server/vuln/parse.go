@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,7 +24,16 @@ type Record struct {
 	URL       string
 	Pkgs      []PkgRange
 	KBs       []string
+	Builds    []WinBuild
 	CPEs      []CPERange
+}
+
+// WinBuild: Windows-Build, ab dem die Schwachstelle behoben ist (Build.FixedRev).
+type WinBuild struct {
+	Build, FixedRev int
+	Server          bool
+	KB              string
+	hotpatch        bool // KB ist nur ein Hotpatch (kein normales Update bekannt)
 }
 
 type PkgRange struct{ Ecosystem, Package, Introduced, Fixed string }
@@ -305,6 +315,12 @@ type msrcIndex struct {
 }
 
 type msrcDoc struct {
+	ProductTree struct {
+		FullProductName []struct {
+			ProductID string `json:"ProductID"`
+			Value     string `json:"Value"`
+		} `json:"FullProductName"`
+	} `json:"ProductTree"`
 	Vulnerability []struct {
 		CVE   string `json:"CVE"`
 		Title struct {
@@ -324,6 +340,9 @@ type msrcDoc struct {
 			Description struct {
 				Value string `json:"Value"`
 			} `json:"Description"`
+			ProductID  []string `json:"ProductID"`
+			SubType    string   `json:"SubType"`
+			FixedBuild string   `json:"FixedBuild"`
 		} `json:"Remediations"`
 		RevisionHistory []struct {
 			Date string `json:"Date"`
@@ -331,13 +350,37 @@ type msrcDoc struct {
 	} `json:"Vulnerability"`
 }
 
-var kbNumRE = regexp.MustCompile(`^\d{6,8}$`)
+var (
+	kbNumRE    = regexp.MustCompile(`^\d{6,8}$`)
+	winBuildRE = regexp.MustCompile(`^\d{1,2}\.\d\.(\d{4,5})\.(\d{1,6})$`)
+)
+
+// addBuild merkt sich je Windows-Build die kleinste Revision mit Fix. Hotpatches tragen
+// eine eigene, niedrigere Revision; angezeigt wird das normale kumulative Update.
+func (r *Record) addBuild(b WinBuild) {
+	for i := range r.Builds {
+		o := &r.Builds[i]
+		if o.Build != b.Build || o.Server != b.Server {
+			continue
+		}
+		if o.hotpatch && !b.hotpatch || o.hotpatch == b.hotpatch && b.FixedRev < o.FixedRev {
+			o.KB, o.hotpatch = b.KB, b.hotpatch
+		}
+		o.FixedRev = min(o.FixedRev, b.FixedRev)
+		return
+	}
+	r.Builds = append(r.Builds, b)
+}
 
 // ParseMSRC liest ein monatliches CVRF-Dokument: CVE -> KBs, Schweregrad, CVSS.
 func ParseMSRC(raw []byte) ([]*Record, error) {
 	var d msrcDoc
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return nil, fmt.Errorf("MSRC-Dokument: %w", err)
+	}
+	products := map[string]string{}
+	for _, p := range d.ProductTree.FullProductName {
+		products[p.ProductID] = p.Value
 	}
 	var out []*Record
 	for _, v := range d.Vulnerability {
@@ -368,6 +411,17 @@ func ParseMSRC(raw []byte) ([]*Record, error) {
 			if rem.Type == 2 && kbNumRE.MatchString(kb) && !seen[kb] {
 				seen[kb] = true
 				r.KBs = append(r.KBs, "KB"+kb)
+			}
+			m := winBuildRE.FindStringSubmatch(rem.FixedBuild)
+			if rem.Type != 2 || m == nil || !kbNumRE.MatchString(kb) || rem.SubType == "ServicingStackUpdate" {
+				continue
+			}
+			build, _ := strconv.Atoi(m[1])
+			rev, _ := strconv.Atoi(m[2])
+			for _, id := range rem.ProductID {
+				if name := products[id]; strings.HasPrefix(name, "Windows Server") || strings.HasPrefix(name, "Windows 1") {
+					r.addBuild(WinBuild{Build: build, FixedRev: rev, Server: strings.HasPrefix(name, "Windows Server"), KB: "KB" + kb, hotpatch: rem.SubType == "SecurityHotpatchUpdate"})
+				}
 			}
 		}
 		if len(v.RevisionHistory) > 0 {
