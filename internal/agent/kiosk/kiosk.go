@@ -144,7 +144,7 @@ func (k *Kiosk) Catalog(ctx context.Context, peer kioskipc.Peer) (*kioskipc.Cata
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.catalog == nil {
-		return &kioskipc.Catalog{Branding: agentproto.KioskBranding{Title: agentproto.I18n{DE: "Software-Kiosk", EN: "Software Kiosk"}, AccentColor: "#2563eb", LogoText: "IT"},
+		return &kioskipc.Catalog{Branding: agentproto.KioskBranding{Title: agentproto.I18n{DE: "Software-Kiosk", EN: "Software Kiosk"}, AccentColor: "#2563eb"},
 			Categories: []agentproto.KioskCategory{}}, nil
 	}
 	c := *k.catalog

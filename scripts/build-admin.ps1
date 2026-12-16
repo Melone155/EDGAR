@@ -30,6 +30,7 @@ try {
         if ($LASTEXITCODE) { throw "Build macOS $arch fehlgeschlagen" }
         $plist = (Get-Content -Raw -Encoding UTF8 (Join-Path $root 'desktop\admin\packaging\Info.plist')).Replace('{{VERSION}}', $Version)
         [IO.File]::WriteAllText((Join-Path $app 'Info.plist'), $plist, (New-Object Text.UTF8Encoding($false)))
+        Copy-Item (Join-Path $root 'desktop\brand\icon.icns') (Join-Path $app 'Resources')
         $zip = Join-Path $out "EDGAR-Admin-macos-$arch.zip"
         Remove-Item $zip -ErrorAction SilentlyContinue
         # Windows kennt kein Ausführbar-Bit -> zipapp setzt die Unix-Rechte im ZIP

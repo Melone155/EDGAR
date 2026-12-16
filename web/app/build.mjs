@@ -37,6 +37,7 @@ const writeIndex = {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EDGAR</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg">
   ${css ? `<link rel="stylesheet" href="${rel(css)}">` : ""}
 </head>
 <body>
@@ -46,6 +47,7 @@ const writeIndex = {
 </html>
 `;
       fs.writeFileSync(path.join(dist, "index.html"), html);
+      fs.copyFileSync("src/logo.svg", path.join(dist, "logo.svg"));
       const size = outs.reduce((n, [, o]) => n + o.bytes, 0);
       console.log(`Oberfläche gebaut: ${outs.length} Dateien, ${(size / 1024).toFixed(0)} KB`);
     });

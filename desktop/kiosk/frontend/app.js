@@ -115,8 +115,12 @@ function applyBranding() {
   $("brandTitle").textContent = title;
   document.title = title;
   const logo = $("brandLogo");
-  if (isImage(b.logo)) { logo.src = b.logo; logo.hidden = false; $("brandBadge").hidden = true; }
-  else { logo.hidden = true; $("brandBadge").hidden = false; $("brandBadge").textContent = (b.logoText || "IT").slice(0, 3); }
+  // Eigenes Logo, sonst eigenes Kürzel, sonst das EDGAR-Logo
+  const badge = !isImage(b.logo) && b.logoText ? b.logoText.slice(0, 3) : "";
+  logo.src = isImage(b.logo) ? b.logo : "logo.svg";
+  logo.hidden = badge !== "";
+  $("brandBadge").hidden = badge === "";
+  $("brandBadge").textContent = badge;
 }
 
 function renderStatic() {

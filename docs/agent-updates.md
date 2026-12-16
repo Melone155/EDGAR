@@ -36,6 +36,7 @@
 7. **→ Alle** wählen. Bei Problemen „Stoppen“: Es werden keine weiteren Geräte aktualisiert, bereits aktualisierte bleiben auf der neuen Version.
 
 ## Verhalten des Agenten
+- Aktualisiert sich ohne Zutun am Gerät, sobald eine Version für seinen Ring freigegeben ist. Die Kiosk-App steckt im MSI und wird mit aktualisiert; unter Linux ist sie ein eigenes Paket und wird getrennt verteilt.
 - Lädt über die verschlüsselte Agent-Verbindung, setzt abgebrochene Downloads fort, prüft SHA-256 und Größe gegen das signierte Manifest.
 - Startet `msiexec /i … /qn /norestart`. Das MSI stoppt den Dienst, ersetzt die Datei und startet den Dienst neu. Scheitert die Installation, rollt Windows Installer automatisch zurück.
 - Dieselbe Version wird frühestens nach 6 Stunden erneut versucht (keine Endlosschleife bei Fehlern).

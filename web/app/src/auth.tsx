@@ -75,7 +75,7 @@ function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="auth-screen">
       <div className="auth-card">
-        <div className="auth-brand"><span className="logo-mark">E</span> EDGAR</div>
+        <div className="auth-brand"><img className="logo-mark" src="/logo.svg" alt="" /> EDGAR</div>
         {children}
       </div>
     </div>

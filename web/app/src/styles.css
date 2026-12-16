@@ -56,7 +56,7 @@ button.link { border: none; background: none; padding: 0; color: var(--accent); 
 .auth-card h1 { font-size: 20px; margin: 6px 0 6px; }
 .auth-card p { line-height: 1.45; }
 .auth-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; margin-bottom: 14px; }
-.logo-mark { width: 30px; height: 30px; border-radius: 8px; display: inline-grid; place-items: center; background: var(--accent); color: #fff; font-weight: 800; }
+.logo-mark { width: 30px; height: 30px; }
 .divider { display: flex; align-items: center; gap: 10px; color: var(--muted); margin: 16px 0 10px; }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .sso .button { margin-top: 8px; }

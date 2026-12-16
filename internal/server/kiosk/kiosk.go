@@ -308,7 +308,7 @@ func (s *Service) DeleteItem(ctx context.Context, actor audit.Actor, id string) 
 // ---- Branding ---------------------------------------------------------------------
 
 func DefaultBranding() Branding {
-	return Branding{Title: agentproto.I18n{DE: "Software-Kiosk", EN: "Software Kiosk"}, AccentColor: "#2563eb", LogoText: "IT"}
+	return Branding{Title: agentproto.I18n{DE: "Software-Kiosk", EN: "Software Kiosk"}, AccentColor: "#2563eb"}
 }
 
 func (s *Service) Branding(ctx context.Context) (Branding, error) {

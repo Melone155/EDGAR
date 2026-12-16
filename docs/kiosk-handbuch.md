@@ -29,6 +29,8 @@ Kiosk-App ◀──Fortschritt── Agent ◀──signierter Auftrag (nur dies
 ## Installation auf den Geräten
 Die Kiosk-App ist im Agent-MSI enthalten (`edgar-kiosk.exe`):
 - Autostart bei jeder Anmeldung, nur Symbol im Infobereich (`--tray`); Klick öffnet das Fenster.
+- Unter Windows 11 steht das EDGAR-Symbol direkt neben Netzwerk und Ton. Blendet ein Benutzer es in den Taskleisten-Einstellungen aus, bleibt das so. Unter Windows 10 kann es hinter dem Pfeil liegen.
+- Nach Installation oder Update startet der Agent die App einmal selbst (etwa 30 Sekunden nach dem Dienststart), falls sie beim angemeldeten Benutzer nicht läuft.
 - Startmenü-Eintrag „Software-Kiosk“.
 - Ohne Kiosk installieren: `msiexec /i edgar-agent-<version>-x64.msi NOKIOSK=1 …`
 

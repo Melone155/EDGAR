@@ -249,7 +249,7 @@ function BrandingForm({ branding, onSaved }: { branding: KioskBranding; onSaved:
             <Field label="Titel (deutsch) *"><input name="titleDe" required maxLength={60} value={b.title.de} onChange={(e) => setB({ ...b, title: { ...b.title, de: e.target.value } })} /></Field>
             <Field label="Titel (englisch)"><input name="titleEn" maxLength={60} value={b.title.en} onChange={(e) => setB({ ...b, title: { ...b.title, en: e.target.value } })} /></Field>
             <Field label="Akzentfarbe"><div className="row-inline"><input type="color" aria-label="Farbe wählen" value={b.accentColor} onChange={(e) => setB({ ...b, accentColor: e.target.value })} /><input name="accentColor" value={b.accentColor} maxLength={7} onChange={(e) => setB({ ...b, accentColor: e.target.value })} /></div></Field>
-            <Field label="Kürzel" hint="erscheint, wenn kein Logo hinterlegt ist (bis 3 Zeichen)"><input name="logoText" maxLength={3} value={b.logoText} onChange={(e) => setB({ ...b, logoText: e.target.value })} /></Field>
+            <Field label="Kürzel" hint="erscheint statt des EDGAR-Logos, wenn kein eigenes Logo hinterlegt ist (bis 3 Zeichen)"><input name="logoText" maxLength={3} value={b.logoText} onChange={(e) => setB({ ...b, logoText: e.target.value })} /></Field>
           </div>
           <div className="field">
             <span className="field-label">Logo</span>
@@ -281,7 +281,7 @@ function BrandingForm({ branding, onSaved }: { branding: KioskBranding; onSaved:
 function KioskHeader({ b }: { b: KioskBranding }) {
   return (
     <div className="kiosk-preview-head" style={{ ["--k-accent" as string]: b.accentColor }}>
-      {b.logo ? <img src={b.logo} alt="" className="kiosk-logo" /> : <span className="kiosk-badge">{(b.logoText || "IT").slice(0, 3)}</span>}
+      {!b.logo && b.logoText ? <span className="kiosk-badge">{b.logoText.slice(0, 3)}</span> : <img src={b.logo || "/logo.svg"} alt="" className="kiosk-logo" />}
       <div><strong>{b.title.de || "Software-Kiosk"}</strong><div className="muted small">Rechner: PC-BEISPIEL</div></div>
     </div>
   );

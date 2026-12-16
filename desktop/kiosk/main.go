@@ -19,8 +19,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-	"github.com/wailsapp/wails/v3/pkg/icons"
 
+	"github.com/Melone155/EDGAR/desktop/brand"
 	"github.com/Melone155/EDGAR/internal/kioskipc"
 )
 
@@ -60,6 +60,7 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "Software-Kiosk",
 		Description: "Software und Hilfsmittel selbst installieren",
+		Icon:        brand.Icon,
 		Services:    []application.Service{application.NewService(svc)},
 		Assets:      application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		Mac: application.MacOptions{
@@ -103,7 +104,9 @@ func main() {
 	tray := app.SystemTray.New()
 	tray.SetTooltip("Software-Kiosk")
 	if runtime.GOOS == "darwin" {
-		tray.SetTemplateIcon(icons.SystrayMacTemplate)
+		tray.SetTemplateIcon(brand.MenuBar)
+	} else {
+		tray.SetIcon(brand.Icon)
 	}
 	menu := app.NewMenu()
 	menu.Add("Kiosk öffnen").OnClick(func(*application.Context) { showWindow() })
@@ -111,6 +114,8 @@ func main() {
 	menu.Add("Beenden").OnClick(func(*application.Context) { app.Quit() })
 	tray.SetMenu(menu)
 	tray.OnClick(showWindow)
+
+	go showInTaskbar()
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

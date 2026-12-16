@@ -1,3 +1,5 @@
+<img src="docs/images/logo.svg" alt="EDGAR" width="96">
+
 # EDGAR
 
 **E**ndpoint **D**eployment, **G**overnance **A**nd **R**eporting

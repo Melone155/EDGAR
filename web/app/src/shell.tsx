@@ -36,7 +36,7 @@ export function Shell() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand"><span className="logo-mark">E</span><span>EDGAR</span></div>
+        <div className="brand"><img className="logo-mark" src="/logo.svg" alt="" /><span>EDGAR</span></div>
         <nav>
           {sections.map((s, i) => (
             <div key={i} className="nav-section">

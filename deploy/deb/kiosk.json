@@ -8,6 +8,7 @@
   "recommends": "gnome-shell-extension-appindicator | gnome-shell-extension-ubuntu-appindicators",
   "files": [
     {"src": "${BIN}", "dst": "/usr/bin/edgar-kiosk", "mode": "0755"},
+    {"src": "desktop/brand/icon.png", "dst": "/usr/share/icons/hicolor/256x256/apps/edgar-kiosk.png", "mode": "0644"},
     {"src": "kiosk/edgar-kiosk.desktop", "dst": "/usr/share/applications/edgar-kiosk.desktop", "mode": "0644"},
     {"src": "kiosk/edgar-kiosk-autostart.desktop", "dst": "/etc/xdg/autostart/edgar-kiosk.desktop", "mode": "0644"}
   ],

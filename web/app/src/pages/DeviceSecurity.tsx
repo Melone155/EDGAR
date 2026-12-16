@@ -41,7 +41,7 @@ export function DeviceSecurity({ deviceId, osFamily, online }: { deviceId: strin
         <button type="button" onClick={refresh} disabled={!online}>Status jetzt abfragen</button>
         <span className="muted small">{d.collectedAt ? `Stand ${fmtTime(d.collectedAt)} (${ago(d.collectedAt)})` : "Noch kein Sicherheitsstatus gemeldet."}</span>
       </div>
-      {st?.errors?.length ? <div className="error" role="alert">Teilweise nicht erfasst: {st.errors.join(" · ")}</div> : null}
+      {st?.errors?.length ? <div className="notice">Nicht erfasst: {st.errors.join(" · ")}</div> : null}
       <div className="grid-2">
         {osFamily === "windows" && (
           <Card title="Microsoft Defender">

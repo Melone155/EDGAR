@@ -17,6 +17,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/Melone155/EDGAR/desktop/brand"
 	"github.com/Melone155/EDGAR/internal/desktop"
 )
 
@@ -57,6 +58,7 @@ func main() {
 	app = application.New(application.Options{
 		Name:        "EDGAR Admin",
 		Description: "Verwaltung von EDGAR (Geräte, Softwareverteilung, Updates)",
+		Icon:        brand.Icon,
 		Assets:      application.AssetOptions{Handler: c.Handler()},
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		SingleInstance: &application.SingleInstanceOptions{

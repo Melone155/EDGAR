@@ -15,7 +15,7 @@
   Administratoren). Beim ersten Start registriert sich der Agent damit und
   löscht das Token anschließend.
 
-  Variablen beim Bauen (-d): Version (x.y.z), AgentExe (Pfad zur EXE),
+  Variablen beim Bauen (-d): Version (x.y.z), AgentExe (Pfad zur EXE), LogoIcon (.ico),
   optional KioskExe (Pfad zur Kiosk-App). Mit KioskExe enthält das Paket den
   Software-Kiosk: Programm, Autostart bei jeder Anmeldung (nur Symbol im
   Infobereich) und Eintrag im Startmenü. Ohne Kiosk installieren: NOKIOSK=1.
@@ -50,6 +50,10 @@
     <?define Dots1000=$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)?>
     <Property Id="EDGARPACKAGE" Hidden="yes" Value="EDGAR-PAKET:$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)" />
     <Property Id="NOKIOSK" Secure="yes" />
+    <!-- Symbol in "Installierte Apps" und im Startmenü. Windows Installer verlangt bei
+         Verknüpfungen dieselbe Endung wie beim Programm, daher ".exe" -->
+    <Icon Id="EdgarIcon.exe" SourceFile="$(var.LogoIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="EdgarIcon.exe" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="ARPCONTACT" Value="IT-Abteilung" />
 
@@ -132,7 +136,8 @@
       <Component Id="KioskExe" Bitness="always64">
         <File Id="KioskExeFile" Source="$(var.KioskExe)" Name="edgar-kiosk.exe" KeyPath="yes">
           <Shortcut Id="KioskStartMenu" Directory="ProgramMenuFolder" Name="Software-Kiosk"
-                    Description="Software und Hilfsmittel selbst installieren" WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+                    Description="Software und Hilfsmittel selbst installieren" WorkingDirectory="INSTALLFOLDER"
+                    Icon="EdgarIcon.exe" Advertise="yes" />
         </File>
         <!-- Autostart für alle Benutzer: nur Symbol im Infobereich, Fenster per Klick -->
         <RegistryValue Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Run" Name="EdgarKiosk"

@@ -23,7 +23,7 @@ func newVuln(cfg *config.Config, pool *pgxpool.Pool, a *audit.Log, log *slog.Log
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.Proxy = http.ProxyFromEnvironment
 	tr.ResponseHeaderTimeout = 2 * time.Minute
-	s.HTTP = &http.Client{Transport: tr, Timeout: 30 * time.Minute}
+	s.HTTP.Transport = tr // Zeitlimit und HTTPS-Pflicht bei Umleitungen aus vuln.New behalten
 	dir := filepath.Join(cfg.DataDir, "tmp")
 	if err := os.MkdirAll(dir, 0o700); err == nil {
 		s.TempDir = dir

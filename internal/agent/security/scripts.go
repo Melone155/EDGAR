@@ -37,7 +37,9 @@ try {
     day = [int]$p.ScanScheduleDay; time = $time; scanType = [int]$p.ScanParameters; threats = $th
   }
 } catch { $r.errors += 'Defender: ' + $_.Exception.Message }
-try {
+if (-not (Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue)) {
+  $r.errors += 'BitLocker ist auf diesem Gerät nicht verfügbar (Windows-Edition ohne BitLocker, oder die Funktion ist nicht installiert, z. B. bei Windows Server)'
+} else { try {
   $fixed = @{}
   foreach ($l in @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3')) { $fixed[[string]$l.DeviceID] = $true }
   foreach ($v in @(Get-BitLockerVolume)) {
@@ -49,7 +51,7 @@ try {
       recovery = @($v.KeyProtector | Where-Object { [string]$_.KeyProtectorType -eq 'RecoveryPassword' } | ForEach-Object { [string]$_.KeyProtectorId })
     }
   }
-} catch { $r.errors += 'BitLocker: ' + $_.Exception.Message }
+} catch { $r.errors += 'BitLocker: ' + $_.Exception.Message } }
 try {
   $t = Get-Tpm
   $r.tpm = [ordered]@{ present = [bool]$t.TpmPresent; ready = [bool]$t.TpmReady; version = '' }

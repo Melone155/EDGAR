@@ -37,6 +37,10 @@ func Handler() http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
+		if p == "/logo.svg" {
+			assets.ServeHTTP(w, r)
+			return
+		}
 		http.ServeFileFS(w, r, dist, "index.html")
 	})
 }
