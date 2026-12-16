@@ -17,7 +17,7 @@ const actionLabel: Record<string, string> = {
   "admin.user.created": "Administrator angelegt", "admin.user.updated": "Administrator geändert", "admin.user.deactivated": "Administrator deaktiviert",
   "admin.user.password_changed": "Passwort geändert", "setting.changed": "Einstellung geändert", "audit.exported": "Audit-Log exportiert", "audit.verified": "Audit-Log geprüft",
   "enrollment_token.created": "Registrierungstoken erzeugt", "enrollment_token.revoked": "Registrierungstoken widerrufen",
-  "device.enrolled": "Gerät registriert", "device.replaced": "Gerät neu registriert", "device.revoked": "Gerät gesperrt", "device.cert_renewed": "Gerätezertifikat erneuert",
+  "device.enrolled": "Gerät registriert", "device.replaced": "Gerät neu registriert", "device.revoked": "Gerät gesperrt", "device.unblocked": "Gerät wieder zugelassen", "device.cert_renewed": "Gerätezertifikat erneuert",
   "device.update_ring": "Update-Ring geändert", "job.created": "Auftrag angelegt", "job.canceled": "Ausführung abgebrochen",
   "agent_release.uploaded": "Agent-Version hochgeladen", "agent_release.rollout": "Agent-Verteilung geändert", "agent_release.deleted": "Agent-Version gelöscht",
   "agent_update.result": "Agent-Update durchgeführt", "repo.file_uploaded": "Datei hochgeladen", "repo.file_deleted": "Datei gelöscht",

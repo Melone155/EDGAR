@@ -388,8 +388,8 @@ func timeout(p params, def int) time.Duration {
 	return time.Duration(n) * time.Second
 }
 
-// writeScript legt ein Skript im Arbeitsordner ab (bei Benutzerkontext im
-// Benutzerordner, damit der Benutzer es lesen kann).
+// writeScript legt ein Skript im Arbeitsordner ab (bei Benutzerkontext in
+// dessen Ordner, den der Benutzer lesen, aber nicht ändern kann).
 func (ru *run) writeScript(name string, content []byte, user *userCtx) (string, error) {
 	dir := ru.tmp
 	if user != nil {

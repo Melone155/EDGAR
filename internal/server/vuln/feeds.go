@@ -18,6 +18,14 @@ import (
 
 const maxDownload = 2 << 30 // 2 GiB je Archiv
 
+// httpsOnly verhindert, dass eine Umleitung auf unverschlüsseltes HTTP führt.
+func httpsOnly(req *http.Request, via []*http.Request) error {
+	if req.URL.Scheme != "https" || len(via) >= 10 {
+		return fmt.Errorf("Umleitung abgelehnt: %s", req.URL.Redacted())
+	}
+	return nil
+}
+
 // get lädt eine Adresse (nur HTTPS, außer in Tests mit http://127.0.0.1).
 func (s *Service) get(ctx context.Context, rawURL string, hdr map[string]string) (*http.Response, error) {
 	u, err := url.Parse(rawURL)

@@ -24,6 +24,7 @@ func (s *Server) registerDeviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/devices", s.requireAuth(s.handleListDevices))
 	mux.HandleFunc("GET /api/v1/devices/{id}", s.requireAuth(s.handleGetDevice))
 	mux.HandleFunc("POST /api/v1/devices/{id}/revoke", s.requireAuth(s.handleRevokeDevice))
+	mux.HandleFunc("POST /api/v1/devices/{id}/unblock", s.requireAuth(s.handleUnblockDevice))
 	mux.HandleFunc("POST /api/v1/devices/{id}/inventory", s.requireAuth(s.handleRequestInventory))
 
 	mux.HandleFunc("GET /api/v1/enrollment-tokens", s.requireAuth(s.handleListTokens))
@@ -68,6 +69,19 @@ func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
 	err := s.Devices.Revoke(r.Context(), actor(r), r.PathValue("id"))
 	if errors.Is(err, devices.ErrNotFound) {
 		writeError(w, r, http.StatusNotFound, "not_found", "Gerät nicht gefunden oder bereits gesperrt")
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleUnblockDevice(w http.ResponseWriter, r *http.Request) {
+	err := s.Devices.Unblock(r.Context(), actor(r), r.PathValue("id"))
+	if errors.Is(err, devices.ErrNotFound) {
+		writeError(w, r, http.StatusNotFound, "not_found", "Gerät nicht gefunden oder nicht gesperrt")
 		return
 	}
 	if err != nil {

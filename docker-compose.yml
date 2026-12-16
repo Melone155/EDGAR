@@ -121,6 +121,8 @@ services:
     profiles: ["apt-cache"]
     image: ghcr.io/melone155/edgar-apt-cache:${EDGAR_VERSION:-latest}
     restart: unless-stopped
+    environment:
+      EDGAR_APT_HTTPS_DOMAINS: # aus .env; nicht gesetzt = Standardliste des Images
     volumes:
       - aptcache:/var/cache/apt-cacher-ng
     ports:

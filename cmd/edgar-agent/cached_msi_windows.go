@@ -14,13 +14,18 @@ const msiProducts = `SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserDat
 // protectCachedMSI beschränkt die von Windows Installer aufbewahrte Kopie des
 // Agent-MSI (C:\Windows\Installer) auf SYSTEM und Administratoren: Sie enthält
 // den Registrierungsschlüssel und wäre sonst für alle Benutzer lesbar.
-// Die Kopie wird erst nach dem Dienststart eingetragen, daher mehrere Versuche.
+// Die Kopie wird erst kurz nach dem Dienststart eingetragen, daher anfangs jede
+// Sekunde ein Versuch. Bis dahin ist sie lesbar, das lässt sich im MSI nicht ändern.
 func protectCachedMSI(ctx context.Context, log *slog.Logger) {
-	for i := 0; i < 20; i++ {
+	for i := range 80 {
+		wait := time.Second
+		if i >= 60 {
+			wait = 15 * time.Second
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(15 * time.Second):
+		case <-time.After(wait):
 		}
 		if path := cachedMSI(); path != "" {
 			if err := restrictFile(path); err != nil {

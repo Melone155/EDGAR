@@ -197,9 +197,8 @@ func (s *Service) Login(ctx context.Context, username, password, ip, ua string) 
 			_, _ = s.pool.Exec(ctx, "UPDATE admin_user SET password_hash = $2 WHERE id::text = $1", u.ID, h)
 		}
 	}
-	if _, err := s.pool.Exec(ctx, "UPDATE admin_user SET failed_logins = 0, locked_until = NULL WHERE id::text = $1", u.ID); err != nil {
-		return nil, err
-	}
+	// Die Fehlversuche setzt erst completeLogin zurück. Sonst könnte, wer das Passwort kennt,
+	// den zweiten Faktor beliebig oft raten, indem er sich zwischendurch neu anmeldet.
 	tok, sess, err := createSession(ctx, s.pool, u.ID, "local", false, s.ttl, ip, ua)
 	if err != nil {
 		return nil, err
@@ -251,11 +250,12 @@ func (s *Service) acceptTOTP(ctx context.Context, u *User, secret []byte, code, 
 	actor := audit.Actor{Type: "admin", ID: u.ID, Name: u.Username, IP: ip}
 	step, ok := VerifyTOTP(secret, code, s.now())
 	if ok {
-		tag, err := s.pool.Exec(ctx, "UPDATE admin_user SET totp_last_step = $2 WHERE id::text = $1 AND totp_last_step < $2", u.ID, int64(step))
+		tag, err := s.pool.Exec(ctx, "UPDATE admin_user SET totp_last_step = $2 WHERE id::text = $1 AND totp_last_step < $2 AND (locked_until IS NULL OR locked_until <= $3)",
+			u.ID, int64(step), s.now())
 		if err != nil {
 			return err
 		}
-		ok = tag.RowsAffected() == 1 // 0 = Code wurde schon einmal verwendet
+		ok = tag.RowsAffected() == 1 // 0 = Code schon verwendet oder Konto inzwischen gesperrt (gleichzeitige Versuche)
 	}
 	if !ok {
 		locked, err := s.registerFailure(ctx, u.ID)

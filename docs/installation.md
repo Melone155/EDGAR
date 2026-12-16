@@ -122,7 +122,7 @@ Einstellungen in `.env`: `EDGAR_CACHE_MAX_SIZE` (Standard 200g), `EDGAR_CACHE_UP
 
 Fällt der Cache aus, schlagen Downloads fehl, bis der DNS-Eintrag entfernt ist – deshalb Healthcheck/Monitoring auf `http://<server>/cache-health`.
 
-**apt-Cache** (optional): `docker compose --profile apt-cache up -d`, danach in der Oberfläche unter **Updates → Einstellungen** den apt-Proxy `http://<server>:3142` eintragen. Die Agenten setzen ihn auf den Linux-Geräten (`/etc/apt/apt.conf.d/90edgar-proxy`); HTTPS-Quellen werden durchgereicht.
+**apt-Cache** (optional): `docker compose --profile apt-cache up -d`, danach in der Oberfläche unter **Updates → Einstellungen** den apt-Proxy `http://<server>:3142` eintragen. Die Agenten setzen ihn auf den Linux-Geräten (`/etc/apt/apt.conf.d/90edgar-proxy`); HTTPS-Quellen werden nur zu bekannten Paketquellen durchgereicht (Debian, Ubuntu, Launchpad, Docker, Microsoft, dl.google.com). Weitere Quellen: `EDGAR_APT_HTTPS_DOMAINS` in `.env` setzen; die Angabe ersetzt die ganze Liste.
 
 **WSUS** (optional, statt Microsoft Update): WSUS läuft nur auf Windows Server (eigene VM). Adresse unter **Updates → Einstellungen** eintragen; die Agenten setzen die Windows-Update-Richtlinie. Im WSUS die benötigten Produkte/Klassifizierungen automatisch genehmigen – die Freigabe je Ring bleibt in der Plattform.
 

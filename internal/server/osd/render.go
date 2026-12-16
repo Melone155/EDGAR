@@ -154,11 +154,13 @@ func (in RenderInput) Unattend() (string, error) {
 
 var setupCompleteTpl = template.Must(template.New("s").Parse(`@echo off
 rem EDGAR OS-Deployment: Agent installieren. Enthaelt ein Einmal-Registrierungstoken
-rem und loescht sich nach der Ausfuehrung selbst.
+rem und loescht sich nach der Ausfuehrung selbst. Protokoll nur mit Meldungen und
+rem Fehlern (/liwe): Ein ausfuehrliches (/l*v) enthielte das Token.
 set U={{.URL}}
 curl.exe -fsS -o NUL -d "stage=finalizing&message=Agent wird installiert" %U%/progress
-msiexec /i "%~dp0edgar-agent.msi" /qn /norestart BOOTSTRAP={{.Bootstrap}} ENROLLTOKEN={{.Enroll}} /l*v "%WINDIR%\Temp\edgar-agent-install.log"
+msiexec /i "%~dp0edgar-agent.msi" /qn /norestart BOOTSTRAP={{.Bootstrap}} ENROLLTOKEN={{.Enroll}} /liwe "%WINDIR%\Temp\edgar-agent-install.log"
 set RC=%ERRORLEVEL%
+if "%RC%"=="0" del /q "%WINDIR%\Temp\edgar-agent-install.log" 2>NUL
 curl.exe -fsS -o NUL -d "stage=finalizing&message=Agent-Installation beendet (Code %RC%)" %U%/progress
 del /q "%WINDIR%\Panther\unattend.xml" 2>NUL
 del /q "%WINDIR%\Panther\Unattend\unattend.xml" 2>NUL

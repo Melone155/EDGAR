@@ -10,6 +10,7 @@ import (
 type userCtx struct {
 	env  []string
 	dir  string
+	work string
 	name string
 }
 

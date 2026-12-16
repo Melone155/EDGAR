@@ -1,8 +1,8 @@
 # Prüf-Pipeline (GitHub Actions). Für GitLab/Gitea lassen sich die Schritte
 # 1:1 übertragen; lokal entspricht das scripts/check.ps1.
 #
-# Hinweis: Für höhere Lieferketten-Sicherheit die Actions später auf
-# Commit-SHAs statt Versions-Tags festlegen.
+# Actions sind auf Commit-SHAs festgelegt (Dependabot aktualisiert sie samt
+# Versionskommentar), die Go-Werkzeuge auf feste Versionen.
 
 name: ci
 
@@ -31,11 +31,11 @@ jobs:
     env:
       EDGAR_TEST_DB_URL: postgres://edgar_test:edgar_test@localhost:5432/postgres?sslmode=disable
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Weboberfläche bauen (Typprüfung + Bundle)
@@ -47,18 +47,18 @@ jobs:
       - name: Tests
         run: go test -race -count=1 ./...
       - name: Schwachstellen in Abhängigkeiten (govulncheck)
-        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: JavaScript-Syntax
         run: node --check tests/ui/smoke.mjs
 
   smoke-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: UI-Gesamttest (Server + Agent + Oberfläche in jsdom)
@@ -87,8 +87,8 @@ jobs:
     env:
       EDGAR_TEST_DB_URL: postgres://edgar_test:edgar_test@localhost:5432/postgres?sslmode=disable
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Gesamttest als root (Inventar, Aufgaben, Kiosk)
@@ -97,12 +97,14 @@ jobs:
           # sudo-rs (ab Ubuntu 25.10) kennt kein "sudo -E": Variablen ausdrücklich übergeben
           sudo env "PATH=$PATH" "EDGAR_TEST_DB_URL=$EDGAR_TEST_DB_URL" EDGAR_LINUX_E2E=1 /tmp/agentapi.test -test.run 'TestLinux' -test.v -test.timeout 20m
       - name: Pakete bauen (amd64, arm64)
+        env:
+          UPDATE_KEYS: ${{ vars.AGENT_UPDATE_PUBLIC_KEYS }}
         run: |
           V="0.1.${GITHUB_RUN_NUMBER}"
           if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then V="${BASH_REMATCH[1]}"; fi
           echo "VERSION=$V" >> "$GITHUB_ENV"
           for A in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH=$A go build -trimpath -ldflags "-s -w -X github.com/Melone155/EDGAR/internal/version.Version=$V -X github.com/Melone155/EDGAR/internal/agent/update.TrustedKeys=${{ vars.AGENT_UPDATE_PUBLIC_KEYS }}" -o dist/edgar-agent-linux-$A ./cmd/edgar-agent
+            CGO_ENABLED=0 GOOS=linux GOARCH=$A go build -trimpath -ldflags "-s -w -X github.com/Melone155/EDGAR/internal/version.Version=$V -X github.com/Melone155/EDGAR/internal/agent/update.TrustedKeys=$UPDATE_KEYS" -o dist/edgar-agent-linux-$A ./cmd/edgar-agent
             (cd desktop && CGO_ENABLED=0 GOOS=linux GOARCH=$A go build -trimpath -tags purego,gtk3 -ldflags "-s -w -X main.version=$V" -o ../dist/edgar-kiosk-linux-$A ./kiosk)
             go run ./tools/mkdeb -spec deploy/deb/agent.json -version "$V" -arch $A -var BIN=dist/edgar-agent-linux-$A -out dist/
             go run ./tools/mkdeb -spec deploy/deb/kiosk.json -version "$V" -arch $A -var BIN=dist/edgar-kiosk-linux-$A -out dist/
@@ -121,7 +123,7 @@ jobs:
           sudo journalctl -u edgar-agent --no-pager | tail -n 5
           sudo apt-get purge -y edgar-agent
           test ! -e /usr/bin/edgar-agent && test ! -d /var/lib/edgar-agent
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-linux
           path: dist/*.deb
@@ -134,8 +136,8 @@ jobs:
     env:
       HAS_SIGNING: ${{ secrets.CODESIGN_PFX_B64 != '' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: desktop/go.mod
       - name: vet und Tests
@@ -155,7 +157,7 @@ jobs:
           CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
         shell: pwsh
         run: ./scripts/sign-artifacts.ps1 -Files dist/admin-client/edgar-admin-windows-x64.exe -PfxBase64 $env:CODESIGN_PFX_B64 -PfxPassword $env:CODESIGN_PFX_PASSWORD
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: admin-client
           path: dist/admin-client/*
@@ -172,8 +174,8 @@ jobs:
       WIX_VERSION: "5.0.2"
       HAS_SIGNING: ${{ secrets.CODESIGN_PFX_B64 != '' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Version bestimmen
@@ -212,7 +214,7 @@ jobs:
         run: |
           # WIX1149: allgemeiner Hinweis zu ServiceConfig; hier nur für den verzögerten Autostart genutzt
           wix build deploy/msi/agent.wxs -arch x64 -sw1149 -ext WixToolset.Util.wixext `
-            -d Version=$env:AGENT_VERSION -d AgentExe=dist/edgar-agent.exe -d KioskExe=dist/edgar-kiosk.exe `
+            -d Version=$env:AGENT_VERSION -d AgentExe=dist/edgar-agent.exe -d KioskExe=dist/edgar-kiosk.exe -d LogoIcon=desktop/brand/icon.ico `
             -o "dist/edgar-agent-$env:AGENT_VERSION-x64.msi"
       - name: MSI signieren (optional)
         if: env.HAS_SIGNING == 'true'
@@ -227,13 +229,13 @@ jobs:
           $msi = (Get-ChildItem dist/*.msi).FullName
           $inst = New-Object -ComObject WindowsInstaller.Installer
           $db = $inst.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $inst, @($msi, 0))
-          foreach ($table in 'ServiceInstall','File','Registry','Shortcut') {
+          foreach ($table in 'ServiceInstall','File','Registry','Shortcut','Icon') {
             $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @("SELECT * FROM ``$table``"))
             $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
             $n = 0; while ($view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)) { $n++ }
             "$table : $n Einträge"; if ($n -eq 0) { throw "Tabelle $table leer" }
           }
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-windows
           path: |
@@ -268,8 +270,16 @@ jobs:
           foreach ($case in @(
               @{ msi = $msi; props = '' },
               @{ msi = $msi; props = "BOOTSTRAP=$boot ENROLLTOKEN=pt_ci" },
-              @{ msi = $env:EDGAR_TEST_MSI_OUT; props = '' })) {
+              @{ msi = $env:EDGAR_TEST_MSI_OUT; props = '' },
+              @{ msi = $env:EDGAR_TEST_MSI_OUT; props = ''; planted = $true })) {
             Remove-Item "$env:ProgramData\EDGAR" -Recurse -Force -ErrorAction SilentlyContinue
+            if ($case.planted) {
+              # Vorab von einem Benutzer angelegter Ordner (Besitzer: Gäste) mit fremdem Zustand darf nicht übernommen werden
+              New-Item -ItemType Directory -Force "$env:ProgramData\EDGAR\Agent" | Out-Null
+              '{"deviceId":"fremd"}' | Set-Content "$env:ProgramData\EDGAR\Agent\state.json"
+              icacls "$env:ProgramData\EDGAR" /setowner '*S-1-5-32-546' /T
+              if ($LASTEXITCODE -ne 0) { throw 'Besitzer nicht gesetzt' }
+            }
             $p = Start-Process msiexec.exe -ArgumentList "/i `"$($case.msi)`" /qn /norestart /l*v install.log $($case.props)" -Wait -PassThru
             if ($p.ExitCode -ne 0) { Stop-WithError "Installation: $($p.ExitCode)" }
             Start-Sleep 25
@@ -282,6 +292,15 @@ jobs:
               Get-ItemProperty | Where-Object DisplayName -eq 'EDGAR Agent' | ForEach-Object LocalPackage
             $sddl = (Get-Acl $cached).Sddl; "$cached $sddl"
             if ($sddl -match ';;;(BU|WD|AU|AC)\)') { Stop-WithError "Rechte der MSI-Kopie: $sddl" }
+            foreach ($dir in "$env:ProgramData\EDGAR", "$env:ProgramData\EDGAR\Agent") {
+              $sddl = (Get-Acl $dir).Sddl; "$dir $sddl"
+              if ($sddl -notmatch 'D:P' -or $sddl -match ';;;(BU|WD|AU|AC|CO|BG)\)') { Stop-WithError "Rechte von ${dir}: $sddl" }
+            }
+            if ($case.planted) {
+              if (Test-Path "$env:ProgramData\EDGAR\Agent\state.json") { Stop-WithError 'Fremde state.json übernommen' }
+              if (-not (Test-Path "$env:ProgramData\EDGAR.fremd-*\Agent\state.json")) { Stop-WithError 'Fremder Ordner nicht beiseite geschoben' }
+              if (-not (Select-String -Path $log -Pattern 'nicht vom Agenten stammen' -Quiet)) { Stop-WithError 'Keine Warnung im Protokoll' }
+            }
             # Mit Registrierungsdaten muss der Agent die Registrierung versuchen (Server ist absichtlich nicht erreichbar)
             $tries = Select-String -Path $log -Pattern 'automatische Registrierung fehlgeschlagen' -Quiet
             $expect = [bool]($case.props -or $case.msi -ne $msi)
@@ -295,13 +314,13 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: SBOM (CycloneDX) für das Server-Programm
         run: |
-          go run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@latest \
+          go run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0 \
             app -json -licenses -output sbom-edgar-server.cdx.json -main cmd/edgar-server .
       - name: Compose-Datei und Update-Cache-Konfiguration prüfen
         run: |
@@ -311,6 +330,14 @@ jobs:
           docker run --rm -v "$PWD/deploy/docker/backup/backup.sh:/backup.sh:ro" koalaman/shellcheck:stable -s sh -S warning /backup.sh
           docker build -f deploy/docker/Dockerfile.update-cache -t edgar-update-cache:ci .
           docker run --rm -e UPSTREAM_DNS=1.1.1.1 -e CACHE_MAX_SIZE=1g -e 'NGINX_ENVSUBST_FILTER=^(UPSTREAM_DNS|CACHE_MAX_SIZE)$' edgar-update-cache:ci nginx -t
+      - name: apt-Cache prüfen (HTTPS nur zu freigegebenen Paketquellen)
+        run: |
+          docker build -f deploy/docker/Dockerfile.apt-cache -t edgar-apt-cache:ci .
+          docker run -d --name apt-cache -p 127.0.0.1:3142:3142 edgar-apt-cache:ci
+          curl -fsS -o /dev/null --retry 15 --retry-delay 2 --retry-all-errors -x http://127.0.0.1:3142 https://deb.debian.org/debian/dists/stable/Release
+          if curl -sS -o /dev/null --max-time 20 -x http://127.0.0.1:3142 https://example.com/ 2>err.txt; then echo "example.com durchgelassen"; exit 1; fi
+          cat err.txt; grep -q CONNECT err.txt
+          docker rm -f apt-cache
       - name: Container-Image bauen
         run: |
           docker build -f deploy/docker/Dockerfile.server \
@@ -329,7 +356,7 @@ jobs:
           image-ref: edgar-server:ci
           format: cyclonedx
           output: sbom-edgar-server-image.cdx.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
           path: sbom-*.cdx.json
@@ -347,15 +374,15 @@ jobs:
       matrix:
         image: [server, backup, update-cache, apt-cache]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Agent-Pakete ins Server-Image legen (Download unter "Registrierung")
       - if: matrix.image == 'server'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: agent-windows
           path: deploy/docker/agents
       - if: matrix.image == 'server'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: agent-linux
           path: deploy/docker/agents

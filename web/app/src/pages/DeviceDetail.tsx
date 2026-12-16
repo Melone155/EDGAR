@@ -13,7 +13,7 @@ import { DeviceVulns } from "./DeviceVulns";
 import { DeviceSecurity } from "./DeviceSecurity";
 import { ReinstallButton } from "./Deployment";
 
-type Tab = "uebersicht" | "hardware" | "software" | "updates" | "schwachstellen" | "sicherheit" | "hotfixes" | "dienste" | "netzwerk" | "ausfuehrungen";
+type Tab = "uebersicht" | "hardware" | "software" | "updates" | "schwachstellen" | "sicherheit" | "hotfixes" | "netzwerk" | "ausfuehrungen";
 
 export function DeviceDetail() {
   const { id = "" } = useParams();
@@ -42,10 +42,10 @@ export function DeviceDetail() {
 
   const tabs: [Tab, string, number?][] = [
     ["uebersicht", "Übersicht"], ["hardware", "Hardware"], ["software", "Software", inv?.software?.length ?? 0],
-    ["updates", "Updates"], ["schwachstellen", "Schwachstellen"], ["sicherheit", "Sicherheit"], ["hotfixes", "Hotfixes", inv?.hotfixes?.length ?? 0], ["dienste", "Dienste", inv?.services?.length ?? 0],
+    ["updates", "Updates"], ["hotfixes", "Installierte Updates", inv?.hotfixes?.length ?? 0], ["schwachstellen", "Schwachstellen"], ["sicherheit", "Sicherheit"],
     ["netzwerk", "Netzwerk"], ["ausfuehrungen", "Ausführungen", ex.data?.length ?? 0],
   ];
-  if (d.osFamily !== "windows") tabs.splice(6, 1); // Hotfixes nur Windows
+  if (d.osFamily !== "windows") tabs.splice(4, 1); // Installierte Updates nur Windows
   if (d.osFamily === "darwin") tabs.splice(3, 1); // Update-Management für macOS zurückgestellt
 
   return (
@@ -60,10 +60,14 @@ export function DeviceDetail() {
           </button>
           <ReinstallButton deviceId={id} />
           <button type="button" className="danger" onClick={() => {
-            if (window.confirm(`Gerät „${d.hostname}“ sperren?\n\nDas Zertifikat wird ungültig, der Agent kann sich nicht mehr verbinden. Für eine erneute Aufnahme ist eine neue Registrierung nötig.`))
+            if (window.confirm(`Gerät „${d.hostname}“ sperren?\n\nDas Zertifikat wird ungültig, der Agent kann sich nicht mehr verbinden. Auch mit einem Installationspaket kommt der Rechner erst zurück, wenn Sie ihn hier wieder zulassen.`))
               act(() => api("POST", `/api/v1/devices/${id}/revoke`), "Gerät gesperrt.");
           }}>Sperren</button>
-        </>} />
+        </> || d.blocked && <button type="button" onClick={() => {
+          if (window.confirm(`Gerät „${d.hostname}“ wieder zulassen?\n\nDer Rechner darf sich danach mit einem Installationspaket neu registrieren. Dieser alte Eintrag bleibt ungültig.`))
+            act(() => api("POST", `/api/v1/devices/${id}/unblock`), "Gerät darf sich wieder registrieren.");
+        }}>Wieder zulassen</button>} />
+      {d.revokedAt && !d.blocked && <div className="notice">Dieser Eintrag ist nicht mehr gültig: Der Rechner hat sich neu registriert, oder eine Sperre wurde aufgehoben. War keine Neuinstallation geplant, den aktuellen Eintrag und das Audit-Log prüfen.</div>}
       <ErrorBox error={error} />
       {notice && <div className="notice">{notice}</div>}
 
@@ -85,7 +89,6 @@ export function DeviceDetail() {
           {tab === "hardware" && <Hardware inv={inv!} />}
           {tab === "software" && <Software list={inv!.software ?? []} />}
           {tab === "hotfixes" && <Hotfixes inv={inv!} />}
-          {tab === "dienste" && <Services inv={inv!} />}
           {tab === "netzwerk" && <Network inv={inv!} />}
           {tab === "ausfuehrungen" && (ex.isLoading ? <Spinner /> : <Executions list={ex.data ?? []} />)}
         </>
@@ -121,7 +124,7 @@ function Overview({ d: { device: d, inventory: inv } }: { d: Detail }) {
           ["Letzter Start", os?.lastBoot ? `${fmtTime(os.lastBoot)} (${ago(os.lastBoot)})` : ""], ["Zeitzone", c?.timeZone],
           ["Plattform", osLabel[d.osFamily]], ["Agent-Version", d.mode === "ssh" ? "agentlos (SSH)" : d.agentVersion],
           ["Update-Ring", d.updateRing === "test" ? <Badge tone="warn">Testring</Badge> : "Standard"],
-          ["Registriert", fmtTime(d.enrolledAt)], ["Letzte IP", d.lastIp], ["Gesperrt", d.revokedAt ? fmtTime(d.revokedAt) : ""],
+          ["Registriert", fmtTime(d.enrolledAt)], ["Letzte IP", d.lastIp], [d.blocked ? "Gesperrt" : "Ungültig seit", d.revokedAt ? fmtTime(d.revokedAt) : ""],
         ]} />
       </Card>
       {(inv?.volumes?.length ?? 0) > 0 && (
@@ -194,20 +197,7 @@ const hfColumns = [
   hfCol.accessor("installedOn", { header: "Installiert am", enableGrouping: false, meta: { label: "Installiert am" } }),
 ];
 function Hotfixes({ inv }: { inv: Inventory }) {
-  return <Card><DataGrid id="device-hotfixes" data={inv.hotfixes ?? []} columns={hfColumns} getRowId={(h) => h.id} csvName="updates" initialSort={[{ id: "id", desc: true }]} height="calc(100vh - 380px)" /></Card>;
-}
-
-type Service = NonNullable<Inventory["services"]>[number];
-const svCol = createColumnHelper<Service>();
-const svColumns = [
-  svCol.accessor("displayName", { header: "Anzeigename", enableGrouping: false, meta: { label: "Anzeigename", filter: "text" } }),
-  svCol.accessor("name", { header: "Dienstname", enableGrouping: false, meta: { label: "Dienstname", filter: "text" } }),
-  svCol.accessor("state", { header: "Zustand", cell: (c) => <Badge tone={c.getValue() === "Running" ? "ok" : ""}>{c.getValue()}</Badge>, filterFn: "equalsString", meta: { label: "Zustand", filter: "select", options: ["Running", "Stopped"].map((v) => ({ value: v, label: v })) } }),
-  svCol.accessor("startMode", { header: "Starttyp", filterFn: "equalsString", meta: { label: "Starttyp", filter: "select", options: ["Auto", "Manual", "Disabled"].map((v) => ({ value: v, label: v })) } }),
-  svCol.accessor("account", { header: "Konto", meta: { label: "Konto", filter: "text" } }),
-];
-function Services({ inv }: { inv: Inventory }) {
-  return <Card><DataGrid id="device-services" data={inv.services ?? []} columns={svColumns} getRowId={(s) => s.name} csvName="dienste" initialSort={[{ id: "displayName", desc: false }]} height="calc(100vh - 380px)" /></Card>;
+  return <Card><p className="muted small">Windows-Updates, die auf diesem Gerät bereits installiert sind. Fehlende Updates stehen unter „Updates“.</p><DataGrid id="device-hotfixes" data={inv.hotfixes ?? []} columns={hfColumns} getRowId={(h) => h.id} csvName="updates" initialSort={[{ id: "id", desc: true }]} height="calc(100vh - 380px)" /></Card>;
 }
 
 function Network({ inv }: { inv: Inventory }) {

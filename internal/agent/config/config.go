@@ -57,13 +57,18 @@ func (s *Store) path(name string) string { return filepath.Join(s.Dir, name) }
 
 // Init legt das Datenverzeichnis mit eingeschränkten Rechten an.
 func (s *Store) Init() error {
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
-		return err
-	}
+	_, err := s.Secure()
+	return err
+}
+
+// Secure wie Init und nennt dazu Ordner und Dateien, die nicht vom Agenten
+// stammten und deshalb beiseite geschoben oder gelöscht wurden. Muss laufen,
+// bevor der Agent aus dem Verzeichnis liest oder hineinschreibt.
+func (s *Store) Secure() (foreign []string, err error) {
 	if s.SkipACL {
-		return nil
+		return nil, os.MkdirAll(s.Dir, 0o700)
 	}
-	return restrictDir(s.Dir)
+	return secureDir(s.Dir)
 }
 
 func (s *Store) LoadBootstrap() (*Bootstrap, error) {

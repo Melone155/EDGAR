@@ -1,4 +1,4 @@
-# Sicherheitsprüfung – ASVS Level 2 und Threat Model
+# Sicherheitsprüfung – ASVS Level 2
 
 Grundlage: OWASP ASVS 4.0.3, Level 2. Prüfgegenstand: Server (Web-API, Agent-Schnittstelle, OSD-Dienst, Worker), Weboberfläche, Admin-Client, Agent und Kiosk.
 Art der Prüfung: **Selbstprüfung durch die Entwicklung** (Code-Durchsicht und automatisierte Tests). Sie ersetzt **nicht** den externen Penetrationstest (Abschnitt 4).
@@ -29,7 +29,7 @@ Neue automatische Prüfungen (laufen bei jedem `scripts/check.ps1` und in der CI
 ### V1 Architektur
 | Punkt | Stand | Nachweis |
 |---|---|---|
-| Threat Model, Vertrauensgrenzen | ✅ | Abschnitt 3, `docs/architektur.md` |
+| Threat Model, Vertrauensgrenzen | ✅ | `docs/threat-model.md`, `docs/architektur.md` |
 | Zentrale Zugriffskontrolle | ✅ | `requireAuth` bzw. `requireDevice` vor jedem Handler, Tests siehe oben |
 | Nur ausgehende Verbindungen vom Agenten, kein offener Port am Client | ✅ | WebSocket über mTLS |
 | Komponenten mit minimalen Rechten | ✅ | Container distroless/nonroot, read-only, `cap_drop: ALL` |
@@ -39,7 +39,7 @@ Neue automatische Prüfungen (laufen bei jedem `scripts/check.ps1` und in der CI
 |---|---|---|
 | 2.1 Passwortlänge ≥ 12, ≤ 256, Unicode, keine Kompositionsregeln | ✅ | `auth.CheckPasswordPolicy` |
 | 2.1.7 Abgleich mit häufigen Passwörtern | ⚠️ | eingebaute Sperrliste (Stämme + Muster), keine vollständige Liste geleakter Passwörter (offline-Betrieb ohne Have-I-Been-Pwned) |
-| 2.2.1 Schutz gegen Durchprobieren | ✅ | Sperre nach 5 Fehlversuchen für 15 min (Passwort und TOTP), Ratenbegrenzung je IP |
+| 2.2.1 Schutz gegen Durchprobieren | ✅ | Sperre nach 5 Fehlversuchen für 15 min, gemeinsam für Passwort und zweiten Faktor, Ratenbegrenzung je IP |
 | 2.2.3 / 2.5 Benachrichtigung, Wiederherstellung | ⚠️ | keine E-Mail-Benachrichtigung; Wiederherstellung durch zweiten Admin (MFA zurücksetzen) oder Konsole (`admin-recover`) |
 | 2.4 Passwortspeicherung | ✅ | Argon2id m=64 MiB, t=3, p=2, Salz 16 Byte; automatische Neuberechnung bei höheren Parametern |
 | 2.7/2.8 Zweiter Faktor | ✅ | TOTP Pflicht für lokale Konten, Code nur einmal verwendbar (`totp_last_step`), Schlüssel verschlüsselt |
@@ -143,34 +143,9 @@ Neue automatische Prüfungen (laufen bei jedem `scripts/check.ps1` und in der CI
 | Geheimnisse nicht im Repository | ✅ | `.gitignore`, Docker-Secrets |
 | Unnötige Dienste | ✅ | NATS entfernt (B4). OSD nur mit eigenem Compose-Profil |
 
-## 3. Threat Model (STRIDE je Vertrauensgrenze)
+## 3. Threat Model
 
-Vertrauensgrenzen: **G1** Admin-Browser/Admin-Client → Reverse Proxy → API · **G2** Agent → Agent-Port (mTLS) · **G3** Kiosk-App (Benutzer) → Agent (lokal) · **G4** PXE-Client → OSD-Dienst (unauthentifiziert, VLAN) · **G5** Server → Internet (Feeds, Updates) · **G6** Server-Host/Backup (Betrieb) · **G7** Worker → agentlose Linux-Geräte (SSH).
-
-| # | Grenze | Bedrohung (STRIDE) | Gegenmaßnahme | Restrisiko |
-|---|---|---|---|---|
-| T1 | G1 | S: Passwort erraten/gestohlen | MFA Pflicht, Sperre, Ratenbegrenzung, Sperrliste | gering |
-| T2 | G1 | S: Sitzung stehlen (XSS, Netzwerk) | HttpOnly/Secure/`__Host-`, CSP, TLS, Leerlauf 30 min | gering |
-| T3 | G1 | T: CSRF | Token + Origin + SameSite, automatisch getestet | gering |
-| T4 | G1 | E: kompromittiertes Admin-Konto | nur persönliche Konten, Audit-Log, Abruf von Schlüsseln mit Grund; **aber:** ein Admin kann alles (eine Rolle) | **mittel**: organisatorisch (wenige Admins, Audit-Auswertung) |
-| T5 | G1 | R: Admin bestreitet Aktion | Audit-Log mit Hash-Kette, Trigger gegen Änderung, Export | gering |
-| T6 | G2 | S: gefälschter Agent | Registrierung nur mit Token oder Paketschlüssel (unbefristet, sperrbar), Gerätezertifikat, Sperre | mittel: Wer ein Agent-Paket besitzt, kann Geräte anmelden |
-| T7 | G2 | S: gefälschter Server | Agent pinnt die Geräte-CA aus der Bootstrap-Datei | gering |
-| T8 | G2 | T: manipulierter Auftrag/Paket | Ed25519-Signatur, SHA-256, Nonce, Ablauf | gering |
-| T9 | G2 | I: Diebstahl des Gerätezertifikats | Schlüssel nur für SYSTEM/root lesbar, Zertifikat kurzlebig, Sperre in der Oberfläche | gering |
-| T10 | G2 | D: viele Verbindungen / große Inventare | Größenlimits, TLS 1.3, Datenbankprüfung je Anfrage | mittel bei sehr vielen Geräten (Lasttest offen) |
-| T11 | G3 | E: Benutzer startet beliebige Befehle über den Kiosk | nur freigegebene Einträge, IPC prüft Gegenseite, keine freien Parameter | gering |
-| T12 | G3 | S: fremdes Programm gibt sich als Kiosk aus und fragt die BitLocker-PIN ab | PIN-Abfrage geht vom Agenten aus, Kiosk zeigt nur an; PIN gilt nur für den Start | gering |
-| T13 | G4 | S: Rogue-PXE / falscher Bootserver | Secure Boot (nur signierte Bootloader), eigenes VLAN | mittel: VLAN-Disziplin nötig |
-| T14 | G4 | I: Abruf von Antwortdateien/Images durch Dritte im VLAN | 256-Bit-Token je Installation, Abrufgrenze, nur offene Zuweisung, keine Klartext-Kennwörter (Linux) | gering. Das Windows-Kennwort ist nur verschleiert, es wird nach der Einrichtung gelöscht und sollte per LAPS rotiert werden |
-| T15 | G4 | T/D: Neuinstallation fremder Geräte | Antwort nur bei offener Zuweisung (MAC/UUID), Zuweisung nur durch Admin | gering |
-| T16 | G5 | T: manipulierte Feeds | nur HTTPS, Parser mit Größenlimits; Feeds beeinflussen nur Berichte, keine Ausführung | gering |
-| T17 | G6 | I: Diebstahl des Backups | Backup enthält Master-Key → Sicherung verschlüsseln, Zugriff beschränken | **mittel**: hängt am Betrieb der Sicherung |
-| T18 | G6 | I/T: Root auf dem Server-Host | Root hat Master-Key und Datenbank. Gegenmaßnahmen sind nur organisatorisch (Härtung des Hosts, wenige Admins). Der Update-Signaturschlüssel liegt nicht auf dem Server, Agent-Updates bleiben also geschützt | **hoch, akzeptiert** (inhärent) |
-| T19 | G6 | D: Verlust des Master-Keys | separate Kopie im Passwort-Tresor (Betriebsvorgabe), `restore-check` erkennt falschen Key | mittel |
-| T20 | G7 | S: gefälschtes Zielsystem (Man-in-the-Middle) | Host-Key wird beim ersten Kontakt angezeigt und erst nach Bestätigung durch einen Admin (oder bei vorab eingetragenem Fingerabdruck) festgelegt; danach nur noch dieser Schlüsseltyp; eine Änderung stoppt alle Verbindungen | gering, wenn der Fingerabdruck über einen zweiten Weg verglichen wird |
-| T21 | G7 | I/E: Diebstahl der SSH-Schlüssel | je Gerät eigener Ed25519-Schlüssel, verschlüsselt mit dem Master-Key (AAD = Geräte-ID); `restrict` in authorized_keys (keine Weiterleitungen, kein Terminal), optional `from=` auf die Server-Adresse; Sperre löscht den Schlüssel | **mittel**: Stufe „Verwaltung“ bedeutet Root per sudo. Wer Datenbank und Master-Key hat (T18), kann auf allen agentlosen Geräten Befehle ausführen – vergleichbar mit dem Auftrags-Signaturschlüssel, aber ohne Signaturprüfung auf dem Ziel |
-| T22 | G7 | D/T: offener SSH-Port auf den Zielsystemen | Port 22 nur vom Server aus erlauben (Firewall des Ziels), keine Kennwort-Anmeldung | gering |
+Das Threat Model steht in einem eigenen Dokument: [threat-model.md](threat-model.md) (Werte, Angreifer, Vertrauensgrenzen, Bedrohungen T1–T25).
 
 ## 4. Externer Penetrationstest (empfohlen, noch nicht erfolgt)
 

@@ -3,9 +3,12 @@
 package config
 
 import (
+	"path/filepath"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/Melone155/EDGAR/internal/agent/safedir"
 )
 
 // protectKey verschlüsselt den Schlüssel mit DPAPI im Maschinenkontext.
@@ -35,16 +38,13 @@ func unprotectKey(b []byte) ([]byte, error) {
 	return append([]byte(nil), unsafe.Slice(out.Data, out.Size)...), nil
 }
 
-// restrictDir: nur SYSTEM und Administratoren, keine Vererbung von oben.
-func restrictDir(dir string) error {
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+// secureDir: Datenordner und der Ordner darüber (EDGAR) nur für SYSTEM und
+// Administratoren. Fremde Ordner und Dateien werden nicht übernommen.
+func secureDir(dir string) ([]string, error) {
+	found, err := safedir.Private(filepath.Dir(dir), dir)
 	if err != nil {
-		return err
+		return found, err
 	}
-	dacl, _, err := sd.DACL()
-	if err != nil {
-		return err
-	}
-	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+	removed, err := safedir.Clean(dir)
+	return append(found, removed...), err
 }

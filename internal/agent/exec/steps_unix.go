@@ -5,6 +5,7 @@ package exec
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"time"
@@ -54,7 +55,7 @@ func (ru *run) exeRun(p params) stepResult {
 		if user != nil {
 			dir = user.dir
 		}
-		path = dir + "/" + ref.Name
+		path = filepath.Join(dir, filepath.Base(ref.Name))
 		if err := copyFile(src, path); err != nil {
 			return failed(err)
 		}

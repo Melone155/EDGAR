@@ -43,7 +43,7 @@ Rechner (DMI: Hersteller, Modell, Seriennummer, BIOS, Mainboard), Virtualisierun
 ## Schritte für Aufgaben
 | Schritt | Linux |
 |---|---|
-| Shell-Skript | `/bin/sh`, `/bin/bash`, `/bin/zsh`; als root oder **als angemeldeter Benutzer** (aktive Sitzung laut logind, mit DISPLAY/DBus) |
+| Shell-Skript | `/bin/sh`, `/bin/bash`, `/bin/zsh`; als root oder **als angemeldeter Benutzer** (aktive Sitzung laut logind, mit DISPLAY/DBus; Arbeitsordner ist ein eigener Ordner des Benutzers, Skript und mitgelieferte Programme liegen daneben und sind dort nicht austauschbar) |
 | Pakete installieren / entfernen (apt) | neu; nicht interaktiv, wartet auf die apt-Sperre, Konfigurationsdateien bleiben erhalten; Paketnamen werden streng geprüft (keine Optionen einschleusbar) |
 | .deb-Paket installieren | neu; Datei aus dem Repository, Abhängigkeiten über apt |
 | Dienst steuern | systemd: starten/stoppen/neu starten, Starttyp automatisch/manuell/deaktiviert (maskiert) |

@@ -30,6 +30,7 @@ func startKiosk(ctx context.Context, log *slog.Logger, c *client.Client) *kioski
 		Handler:   k,
 		Info:      kioskipc.HelloResult{ProtocolVersion: kioskipc.ProtocolVersion, AgentVersion: version.Version, DeviceName: host},
 		Authorize: kiosk.Authorize,
+		PINPeer:   inActiveSession,
 		Logf:      func(f string, a ...any) { log.Debug(fmt.Sprintf(f, a...), "bereich", "kiosk") },
 	}
 	k.Broadcast = srv.Broadcast
@@ -46,5 +47,6 @@ func startKiosk(ctx context.Context, log *slog.Logger, c *client.Client) *kioski
 		}
 	}()
 	log.Info("Kiosk-Schnittstelle bereit")
+	go showKioskAfterUpdate(ctx, log, kioskDelay, filepath.Join(dataDir(), "kiosk", "app-version"))
 	return srv
 }

@@ -17,7 +17,10 @@ func TestServiceWaitsForEnrollment(t *testing.T) {
 	}
 	t.Setenv("ProgramData", t.TempDir())
 	req, status, exit := make(chan svc.ChangeRequest), make(chan svc.Status, 10), make(chan uint32, 1)
-	go func() { _, code := handler{}.Execute(nil, req, status); exit <- code }()
+	go func() {
+		_, code := handler{secure: func() ([]string, error) { return nil, nil }}.Execute(nil, req, status)
+		exit <- code
+	}()
 	select {
 	case code := <-exit:
 		t.Fatalf("Dienst hat sich beendet (Code %d)", code)

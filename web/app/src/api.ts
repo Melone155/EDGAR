@@ -65,7 +65,7 @@ export interface Me { state: AuthState; csrfToken: string; authMethod?: string; 
 
 export interface Device {
   id: string; hostname: string; osFamily: "windows" | "linux" | "darwin"; osName: string; osVersion: string; arch: string;
-  agentVersion: string; enrolledAt: string; lastSeenAt: string | null; lastIp: string; revokedAt: string | null;
+  agentVersion: string; enrolledAt: string; lastSeenAt: string | null; lastIp: string; revokedAt: string | null; blocked?: boolean;
   updateRing: "standard" | "test"; online: boolean; patchRing?: string;
   mode?: "agent" | "ssh"; // ssh = agentlos (Verwaltung über SSH)
 }

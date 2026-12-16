@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http/httptest"
@@ -197,6 +198,75 @@ func TestReinstallReplacesOldDevice(t *testing.T) {
 	list, _ := e.dev.List(ctx, false)
 	if len(list) != 1 {
 		t.Fatalf("%d aktive Geräte statt 1", len(list))
+	}
+}
+
+// Ein gesperrtes Gerät kommt mit dem Installationspaket nicht zurück, bis der
+// Administrator es zulässt. Eine Neuinstallation ohne Sperre bleibt möglich.
+func TestBlockedDeviceCannotReenrollWithPackage(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	tok, err := e.dev.PackageToken(ctx, admin, bytes.Repeat([]byte{4}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	enroll := func(machine string) (string, error) {
+		return e.newAgent(t, e.ca.CertPEM, machine).c.Enroll(ctx, tok)
+	}
+	old, err := enroll("m-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := enroll("m-1")
+	if err != nil {
+		t.Fatalf("Neuinstallation: %v", err)
+	}
+	if d, _ := e.dev.Get(ctx, old); d.RevokedAt == nil || d.Blocked {
+		t.Fatalf("ersetztes Gerät: %+v", d)
+	}
+	if err := e.dev.Revoke(ctx, admin, id); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := e.dev.Get(ctx, id); !d.Blocked {
+		t.Fatal("nicht als gesperrt vermerkt")
+	}
+	if _, err := enroll("m-1"); err == nil || !strings.Contains(err.Error(), "gesperrt") {
+		t.Fatalf("gesperrtes Gerät registriert: %v", err)
+	}
+	if _, err := enroll("m-2"); err != nil {
+		t.Fatalf("anderes Gerät: %v", err)
+	}
+	if err := e.dev.Unblock(ctx, admin, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.dev.Unblock(ctx, admin, id); !errors.Is(err, devices.ErrNotFound) {
+		t.Errorf("zweimal zulassen: %v", err)
+	}
+	neu, err := enroll("m-1")
+	if err != nil {
+		t.Fatalf("nach Zulassung: %v", err)
+	}
+	// Nur ein nach der Sperre erzeugtes Token (z. B. OS-Deployment) hebt sie auf
+	before := e.token(t, 5)
+	if err := e.dev.Revoke(ctx, admin, neu); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.newAgent(t, e.ca.CertPEM, "m-1").c.Enroll(ctx, before); err == nil || !strings.Contains(err.Error(), "gesperrt") {
+		t.Fatalf("älteres Token hebt die Sperre auf: %v", err)
+	}
+	if _, err := e.newAgent(t, e.ca.CertPEM, "m-1").c.Enroll(ctx, e.token(t, 1)); err != nil {
+		t.Fatalf("Einzel-Token: %v", err)
+	}
+}
+
+func TestEnrollLimitPerAddress(t *testing.T) {
+	e := newEnv(t)
+	e.srv.EnrollPerIP = 2
+	for i := range 3 {
+		_, err := e.newAgent(t, e.ca.CertPEM, "m").c.Enroll(context.Background(), "pt_falsch")
+		if err == nil || strings.Contains(err.Error(), "zu viele") != (i == 2) {
+			t.Fatalf("Versuch %d: %v", i, err)
+		}
 	}
 }
 

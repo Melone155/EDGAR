@@ -12,6 +12,9 @@
 # Wiederherstellung siehe docs/installation.md.
 set -eu
 
+# Dumps enthalten alle Daten: von Anfang an nur für den Besitzer lesbar.
+umask 077
+
 BACKUP_TIME="${EDGAR_BACKUP_TIME:-01:30}"
 KEEP_DAYS="${EDGAR_BACKUP_KEEP_DAYS:-7}"
 export PGHOST=postgres PGUSER=edgar PGDATABASE=edgar

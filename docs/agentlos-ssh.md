@@ -54,4 +54,4 @@ Voraussetzungen auf dem Ziel: OpenSSH-Server, POSIX-`sh`, `coreutils` (`timeout`
 
 ## 5. Sicherheit
 
-Siehe `sicherheitspruefung.md`, Bedrohungen T20–T22 und Restrisiko R7. Kurz: Der Server hält bei der Stufe „Verwaltung“ Root-Zugänge zu diesen Geräten. Anders als beim Agenten prüft das Ziel keine Auftragssignatur, es vertraut dem Schlüssel. Die Schlüssel sind mit dem Master-Key verschlüsselt und je Gerät verschieden. `from=`, Firewall und die Stufe „Nur Inventar“ begrenzen den Schaden.
+Siehe `threat-model.md`, Bedrohungen T20–T22, und `sicherheitspruefung.md`, Restrisiko R7. Kurz: Der Server hält bei der Stufe „Verwaltung“ Root-Zugänge zu diesen Geräten. Anders als beim Agenten prüft das Ziel keine Auftragssignatur, es vertraut dem Schlüssel. Die Schlüssel sind mit dem Master-Key verschlüsselt und je Gerät verschieden. `from=`, Firewall und die Stufe „Nur Inventar“ begrenzen den Schaden.

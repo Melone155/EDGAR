@@ -9,8 +9,8 @@ import { DataGrid } from "../grid";
 import { RingSelect, useRings } from "./Updates";
 import { Badge, ErrorBox, PageHeader, Spinner } from "../ui";
 
-export const deviceState = (d: Device) => (d.revokedAt ? "gesperrt" : d.mode === "ssh" ? "agentlos" : d.online ? "online" : "offline");
-const stateTone = { online: "ok", offline: "", gesperrt: "bad", agentlos: "" } as const;
+export const deviceState = (d: Device) => (d.revokedAt ? (d.blocked ? "gesperrt" : "ersetzt") : d.mode === "ssh" ? "agentlos" : d.online ? "online" : "offline");
+const stateTone = { online: "ok", offline: "", gesperrt: "bad", ersetzt: "", agentlos: "" } as const;
 export const DeviceState = ({ d }: { d: Device }) => <Badge tone={stateTone[deviceState(d)]}>{deviceState(d)}</Badge>;
 const ringLabel = (r: string) => (r === "test" ? "Testring" : "Standard");
 
@@ -18,7 +18,7 @@ const col = createColumnHelper<Device>();
 const columns = [
   col.accessor(deviceState, {
     id: "state", header: "Status", cell: (c) => <DeviceState d={c.row.original} />, filterFn: "equalsString",
-    meta: { label: "Status", filter: "select", options: ["online", "offline", "agentlos", "gesperrt"].map((v) => ({ value: v, label: v })), width: 110 },
+    meta: { label: "Status", filter: "select", options: ["online", "offline", "agentlos", "gesperrt", "ersetzt"].map((v) => ({ value: v, label: v })), width: 110 },
   }),
   col.accessor("hostname", {
     header: "Gerät", enableGrouping: false, cell: (c) => <Link to={`/geraete/${c.row.original.id}`}>{c.getValue()}</Link>,
@@ -82,7 +82,7 @@ export function Devices() {
     <>
       <PageHeader title="Geräte" subtitle="Alle Geräte – mit Agent und agentlos (SSH)"
         actions={<>
-          <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> gesperrte anzeigen</label>
+          <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> gesperrte und ersetzte anzeigen</label>
           <button type="button" onClick={() => q.refetch()} disabled={q.isFetching}><RefreshCw size={15} /> Aktualisieren</button>
           <Link className="button" to="/agentlos">Agentloses Linux-Gerät</Link>
           <Link className="button primary" to="/registrierung">Gerät hinzufügen</Link>

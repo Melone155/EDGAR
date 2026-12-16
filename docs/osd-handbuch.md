@@ -91,7 +91,7 @@ Die Installation läuft über **Preseed**: LVM, Standard und SSH, Spiegel deb.de
 - **Zugriffsschutz:**
   - Bootdateien (winpe/, linux/) enthalten nichts Geheimes.
   - Images, Treiber, Antwortdateien und Agent gibt es nur mit dem **Installations-Token** der Zuweisung (32 Byte Zufall). Gültig ist es nur, solange die Zuweisung offen ist.
-  - Antwortdateien sind nur begrenzt oft abrufbar.
+  - Antwortdateien sind nur begrenzt oft abrufbar und nur von der ersten IP-Adresse, die sie holt. Andere Adressen werden abgewiesen, die Zuweisung zeigt dann eine **Warnung** mit beiden Adressen. Linux darf zwischen Antwortdatei und Abschlussskript einmal die Adresse wechseln, auch das wird gemeldet.
 - **Kennwörter:**
   - Linux-Antwortdateien enthalten nur den SHA-512-Hash.
   - Die Windows-Antwortdatei enthält das Kennwort im von Windows vorgegebenen Format (nur verschleiert). Sie ist nur per Token abrufbar und wird nach der Einrichtung gelöscht.
@@ -101,6 +101,7 @@ Die Installation läuft über **Preseed**: LVM, Standard und SSH, Spiegel deb.de
 ## Fehlerbilder
 | Anzeige | Ursache / Abhilfe |
 |---|---|
+| Warnung „… abgewiesen: Die Antwortdateien gingen bereits an …“ | Das Gerät wurde während der Installation neu gestartet und hat eine andere Adresse bekommen: Zuweisung abbrechen und wiederholen. Gehört eine Adresse nicht zum Gerät, hat jemand anderes im PXE-Netz die Daten abgerufen: Installation abbrechen, Netz prüfen. |
 | Gerät erscheint unter „Unbekannte PXE-Geräte“ | keine offene Zuweisung für diese MAC/UUID. Zuweisen, oder MAC der Boot-Netzwerkkarte prüfen (Dockingstation/USB-Adapter haben eigene MACs). |
 | „nur UEFI x64 wird unterstützt“ | Im Firmware-Setup Legacy/CSM abschalten. |
 | Gerät startet nicht per Netzwerk | PXE im Firmware-Setup einschalten, OSD-Dienst läuft? (Hinweis oben auf der Seite), VLAN/IP-Helper prüfen. |

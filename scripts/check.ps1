@@ -20,7 +20,7 @@ if (Test-Path web/app/node_modules) {
 Step 'Formatierung' { $out = gofmt -l cmd internal web tools; if ($out) { $out; $global:LASTEXITCODE = 1 } else { $global:LASTEXITCODE = 0 } }
 Step 'go vet' { go vet ./... }
 Step 'Tests (Server)' { go test -count=1 ./... }
-Step 'govulncheck' { go run golang.org/x/vuln/cmd/govulncheck@latest ./... }
+Step 'govulncheck' { go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./... }
 Step 'JavaScript-Syntax' { node --check tests/ui/smoke.mjs; if ($LASTEXITCODE -eq 0) { node --check desktop/admin/launcher/app.js }; if ($LASTEXITCODE -eq 0) { node --check desktop/kiosk/frontend/app.js } }
 Step 'Linux amd64: vet und Build (Server, Agent)' {
     $env:GOOS = 'linux'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'
@@ -40,7 +40,7 @@ Step 'Desktop (Admin-Client, Kiosk): Formatierung, vet, Tests, Build (Windows + 
     $out = gofmt -l .; if ($out) { $out; $global:LASTEXITCODE = 1; return }
     go vet ./...; if ($LASTEXITCODE) { return }
     go test -count=1 ./...; if ($LASTEXITCODE) { return }
-    go run golang.org/x/vuln/cmd/govulncheck@latest ./...; if ($LASTEXITCODE) { return }
+    go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...; if ($LASTEXITCODE) { return }
     $env:CGO_ENABLED = '0'
     go build -o NUL ./admin; if ($LASTEXITCODE) { Remove-Item Env:CGO_ENABLED; return }
     go build -o NUL ./kiosk; if ($LASTEXITCODE) { Remove-Item Env:CGO_ENABLED; return }
@@ -53,7 +53,7 @@ Pop-Location
 if (Test-Path .git) {
     Step 'SBOM (CycloneDX)' {
         New-Item -ItemType Directory -Force dist | Out-Null
-        go run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@latest app -json -licenses -output dist/sbom-edgar-server.cdx.json -main cmd/edgar-server .
+        go run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0 app -json -licenses -output dist/sbom-edgar-server.cdx.json -main cmd/edgar-server .
     }
 } else {
     Write-Host "`n== SBOM übersprungen (kein Git-Repository; läuft in der CI)" -ForegroundColor Yellow

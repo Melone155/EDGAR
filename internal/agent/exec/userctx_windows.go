@@ -14,13 +14,16 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/Melone155/EDGAR/internal/agent/safedir"
 )
 
 // userCtx ist der Kontext des angemeldeten Benutzers für einen Schritt.
 type userCtx struct {
 	token windows.Token
 	env   []string
-	dir   string // Arbeitsordner: nur SYSTEM, Administratoren und dieser Benutzer
+	dir   string // Skripte und Programme des Agenten: für den Benutzer nur lesbar
+	work  string // Arbeitsordner, vom Benutzer beschreibbar; der Agent schreibt hier nie
 	name  string
 }
 
@@ -35,9 +38,9 @@ func (u *userCtx) Close() {
 // ErrNoUser: Es ist kein Benutzer angemeldet.
 var ErrNoUser = errors.New("kein Benutzer angemeldet – Schritt „als Benutzer“ nicht möglich")
 
-// activeSession liefert die Sitzung des angemeldeten Benutzers: bevorzugt
+// ActiveSession liefert die Sitzung des angemeldeten Benutzers: bevorzugt
 // die Konsole, sonst die erste aktive (z. B. RDP-)Sitzung.
-func activeSession() (uint32, error) {
+func ActiveSession() (uint32, error) {
 	if id := windows.WTSGetActiveConsoleSessionId(); id != 0xFFFFFFFF {
 		var t windows.Token
 		if windows.WTSQueryUserToken(id, &t) == nil {
@@ -62,7 +65,7 @@ func activeSession() (uint32, error) {
 // newUserCtx holt das Token des angemeldeten Benutzers. Nur als SYSTEM
 // möglich (Agent-Dienst).
 func (ru *run) newUserCtx() (*userCtx, error) {
-	sid, err := activeSession()
+	sid, err := ActiveSession()
 	if err != nil {
 		return nil, err
 	}
@@ -89,29 +92,24 @@ func (ru *run) newUserCtx() (*userCtx, error) {
 		tok.Close()
 		return nil, fmt.Errorf("Benutzerumgebung: %w", err)
 	}
-	// Eigener Ordner, lesbar/ausführbar nur für SYSTEM, Administratoren und diesen Benutzer.
+	// Könnte der Benutzer in den Ordner schreiben, in dem der Agent (SYSTEM) Dateien ablegt,
+	// ließe sich der Agent über Verknüpfungen auf fremde Dateien umlenken. Daher zwei Ordner.
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	base := filepath.Join(os.Getenv("ProgramData"), "EdgarRun")
-	_ = os.MkdirAll(base, 0o755)
-	u.dir = filepath.Join(base, hex.EncodeToString(b))
-	if err := os.Mkdir(u.dir, 0o700); err != nil {
+	if err := safedir.Shared(base); err != nil {
 		tok.Close()
 		return nil, err
 	}
-	sd, err := windows.SecurityDescriptorFromString(fmt.Sprintf("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;%s)", tu.User.Sid.String()))
+	u.dir = filepath.Join(base, hex.EncodeToString(b))
+	u.work = filepath.Join(u.dir, "work")
+	err = safedir.Create(u.dir, tu.User.Sid.String(), false)
 	if err == nil {
-		dacl, _, derr := sd.DACL()
-		if derr == nil {
-			err = windows.SetNamedSecurityInfo(u.dir, windows.SE_FILE_OBJECT,
-				windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
-		} else {
-			err = derr
-		}
+		err = safedir.Create(u.work, tu.User.Sid.String(), true)
 	}
 	if err != nil {
 		u.Close()
-		return nil, fmt.Errorf("Rechte für Benutzerordner: %w", err)
+		return nil, fmt.Errorf("Benutzerordner: %w", err)
 	}
 	return u, nil
 }
@@ -122,7 +120,7 @@ func applyUser(cmd *osexec.Cmd, u *userCtx) {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
 	cmd.SysProcAttr.Token = syscall.Token(u.token)
-	cmd.Dir = u.dir
+	cmd.Dir = u.work
 }
 
 // ownFile: unter Windows regeln die Rechte des Benutzerordners den Zugriff.

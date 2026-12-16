@@ -25,6 +25,7 @@ var (
 	ErrNotFound     = errors.New("Gerät nicht gefunden")
 	ErrRevoked      = errors.New("Gerät oder Zertifikat widerrufen")
 	ErrBadInput     = errors.New("ungültige Angaben")
+	ErrBlocked      = errors.New("Gerät wurde gesperrt; ein Administrator muss es erst wieder zulassen")
 )
 
 // Audit-Aktionen dieses Pakets.
@@ -34,6 +35,7 @@ const (
 	ActionDeviceEnroll  = "device.enrolled"
 	ActionDeviceReplace = "device.replaced"
 	ActionDeviceRevoke  = "device.revoked"
+	ActionDeviceUnblock = "device.unblocked"
 	ActionCertRenewed   = "device.cert_renewed"
 )
 
@@ -155,9 +157,11 @@ func (s *Service) Enroll(ctx context.Context, req agentproto.EnrollRequest, ip s
 	var replaced []string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var tokenID string
+		var pkg bool
+		var created time.Time
 		err := tx.QueryRow(ctx, `UPDATE enrollment_token SET uses = uses + 1
 			WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now() AND uses < max_uses
-			RETURNING id::text`, hashToken(req.Token)).Scan(&tokenID)
+			RETURNING id::text, package, created_at`, hashToken(req.Token)).Scan(&tokenID, &pkg, &created)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrTokenInvalid
 		}
@@ -165,7 +169,29 @@ func (s *Service) Enroll(ctx context.Context, req agentproto.EnrollRequest, ip s
 			return err
 		}
 		d := req.Device
+		// Die Installationspakete gelten unbegrenzt: Ein gesperrtes Gerät käme damit sofort zurück.
+		// Nur ein nach der Sperre erzeugtes Token (z. B. OS-Deployment) zählt als bewusste Wiederaufnahme.
+		unblocked := false
+		if d.MachineID != "" {
+			var blockedAt *time.Time
+			if err := tx.QueryRow(ctx, "SELECT max(revoked_at) FROM device WHERE machine_id = $1 AND blocked", d.MachineID).Scan(&blockedAt); err != nil {
+				return err
+			}
+			if blockedAt != nil && (pkg || !created.After(*blockedAt)) {
+				return ErrBlocked
+			}
+			if blockedAt != nil {
+				if _, err := tx.Exec(ctx, "UPDATE device SET blocked = false WHERE machine_id = $1", d.MachineID); err != nil {
+					return err
+				}
+				unblocked = true
+			}
+		}
 		var deviceID string
+		details := map[string]string{"hostname": d.Hostname, "os": d.OSName + " " + d.OSVersion, "token": tokenID}
+		if unblocked {
+			details["sperre"] = "durch neues Token aufgehoben"
+		}
 		if err := tx.QueryRow(ctx, `INSERT INTO device (hostname, os_family, os_name, os_version, arch, agent_version, machine_id, enrolled_token, last_ip)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id::text`,
 			d.Hostname, d.OSFamily, d.OSName, d.OSVersion, d.Arch, d.AgentVersion, d.MachineID, tokenID, ip).Scan(&deviceID); err != nil {
@@ -179,6 +205,7 @@ func (s *Service) Enroll(ctx context.Context, req agentproto.EnrollRequest, ip s
 			cert.Serial, deviceID, cert.NotBefore, cert.NotAfter); err != nil {
 			return err
 		}
+		details["zertifikat"] = cert.Serial
 		agentActor := audit.Actor{Type: "agent", ID: deviceID, Name: d.Hostname, IP: ip}
 		if d.MachineID != "" {
 			rows, err := tx.Query(ctx, `UPDATE device SET revoked_at = now() WHERE machine_id = $1 AND id::text <> $2 AND revoked_at IS NULL RETURNING id::text`, d.MachineID, deviceID)
@@ -198,8 +225,7 @@ func (s *Service) Enroll(ctx context.Context, req agentproto.EnrollRequest, ip s
 				}
 			}
 		}
-		if err := s.audit.WriteTx(ctx, tx, agentActor, ActionDeviceEnroll, audit.Target{Type: "device", ID: deviceID},
-			map[string]string{"hostname": d.Hostname, "os": d.OSName + " " + d.OSVersion, "token": tokenID, "zertifikat": cert.Serial}); err != nil {
+		if err := s.audit.WriteTx(ctx, tx, agentActor, ActionDeviceEnroll, audit.Target{Type: "device", ID: deviceID}, details); err != nil {
 			return err
 		}
 		resp = &agentproto.EnrollResponse{DeviceID: deviceID, Certificate: cert.PEM, CA: s.ca.CertPEM}
@@ -282,6 +308,7 @@ type Device struct {
 	LastSeenAt   *time.Time `json:"lastSeenAt"`
 	LastIP       string     `json:"lastIp"`
 	RevokedAt    *time.Time `json:"revokedAt"`
+	Blocked      bool       `json:"blocked"` // vom Administrator gesperrt; sonst bei RevokedAt: durch Neuinstallation ersetzt
 	UpdateRing   string     `json:"updateRing"`
 	PatchRing    string     `json:"patchRing"` // Update-Ring des Update-Managements
 	Online       bool       `json:"online"`
@@ -289,12 +316,12 @@ type Device struct {
 	Mode string `json:"mode"`
 }
 
-const deviceCols = `id::text, hostname, os_family, os_name, os_version, arch, agent_version, enrolled_at, last_seen_at, last_ip, revoked_at, update_ring, mode,
+const deviceCols = `id::text, hostname, os_family, os_name, os_version, arch, agent_version, enrolled_at, last_seen_at, last_ip, revoked_at, blocked, update_ring, mode,
 	coalesce((SELECT r.name FROM patch_ring r WHERE r.id = device.patch_ring_id OR (device.patch_ring_id IS NULL AND r.is_default) ORDER BY (r.id = device.patch_ring_id) DESC NULLS LAST LIMIT 1), '')`
 
 func scanDevice(row pgx.Row) (*Device, error) {
 	var d Device
-	err := row.Scan(&d.ID, &d.Hostname, &d.OSFamily, &d.OSName, &d.OSVersion, &d.Arch, &d.AgentVersion, &d.EnrolledAt, &d.LastSeenAt, &d.LastIP, &d.RevokedAt, &d.UpdateRing, &d.Mode, &d.PatchRing)
+	err := row.Scan(&d.ID, &d.Hostname, &d.OSFamily, &d.OSName, &d.OSVersion, &d.Arch, &d.AgentVersion, &d.EnrolledAt, &d.LastSeenAt, &d.LastIP, &d.RevokedAt, &d.Blocked, &d.UpdateRing, &d.Mode, &d.PatchRing)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -338,7 +365,7 @@ func (s *Service) Inventory(ctx context.Context, id string) (json.RawMessage, *t
 func (s *Service) Revoke(ctx context.Context, actor audit.Actor, id string) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var host string
-		err := tx.QueryRow(ctx, "UPDATE device SET revoked_at = now() WHERE id::text = $1 AND revoked_at IS NULL RETURNING hostname", id).Scan(&host)
+		err := tx.QueryRow(ctx, "UPDATE device SET revoked_at = now(), blocked = true WHERE id::text = $1 AND revoked_at IS NULL RETURNING hostname", id).Scan(&host)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -354,6 +381,27 @@ func (s *Service) Revoke(ctx context.Context, actor audit.Actor, id string) erro
 		s.OnRevoke(id)
 	}
 	return err
+}
+
+// Unblock lässt einen gesperrten Rechner wieder zur Registrierung zu. Der alte
+// Geräteeintrag und sein Zertifikat bleiben ungültig.
+func (s *Service) Unblock(ctx context.Context, actor audit.Actor, id string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var host, machine string
+		err := tx.QueryRow(ctx, "UPDATE device SET blocked = false WHERE id::text = $1 AND blocked RETURNING hostname, machine_id", id).Scan(&host, &machine)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if machine != "" {
+			if _, err := tx.Exec(ctx, "UPDATE device SET blocked = false WHERE machine_id = $1", machine); err != nil {
+				return err
+			}
+		}
+		return s.audit.WriteTx(ctx, tx, actor, ActionDeviceUnblock, audit.Target{Type: "device", ID: id}, map[string]string{"hostname": host})
+	})
 }
 
 // ActionRingChanged: Update-Ring eines Geräts geändert.

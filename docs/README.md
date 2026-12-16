@@ -9,7 +9,8 @@ Handbücher zu EDGAR (Endpoint Deployment, Governance And Reporting).
 | Installation des Servers | [installation.md](installation.md) |
 | Architektur | [architektur.md](architektur.md) |
 | REST-API (OpenAPI) | [openapi.yaml](openapi.yaml) |
-| Sicherheitsprüfung (ASVS L2, Threat Model, Restrisiken) | [sicherheitspruefung.md](sicherheitspruefung.md) |
+| Threat Model | [threat-model.md](threat-model.md) |
+| Sicherheitsprüfung (ASVS L2, Restrisiken) | [sicherheitspruefung.md](sicherheitspruefung.md) |
 
 **Betrieb und Administration**
 

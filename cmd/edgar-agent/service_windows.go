@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/eventlog"
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
@@ -37,17 +38,34 @@ func requireAdmin() error {
 	return nil
 }
 
-type handler struct{}
+type handler struct {
+	secure func() ([]string, error) // nil = Datenverzeichnis des Agenten (nur für Tests ersetzt)
+}
 
 // Execute wird vom Dienst-Manager aufgerufen.
-func (handler) Execute(args []string, req <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
+func (h handler) Execute(args []string, req <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	status <- svc.Status{State: svc.StartPending}
+	// Vor dem ersten Lesen und Schreiben: In C:\ProgramData kann jeder Benutzer Ordner anlegen.
+	if h.secure == nil {
+		h.secure = store().Secure
+	}
+	foreign, err := h.secure()
+	if err != nil {
+		if el, eerr := eventlog.Open(serviceName); eerr == nil {
+			_ = el.Error(1, "Datenverzeichnis "+dataDir()+" lässt sich nicht absichern: "+err.Error())
+			el.Close()
+		}
+		return false, 1
+	}
 	w, err := openLog(filepath.Join(dataDir(), "logs"))
 	if err != nil {
 		return false, 1
 	}
 	defer w.Close()
 	log := slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	if len(foreign) > 0 {
+		log.Warn("Im Datenverzeichnis lagen Ordner oder Dateien, die nicht vom Agenten stammen; sie werden nicht verwendet", "eintraege", foreign)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go protectCachedMSI(ctx, log)
@@ -116,6 +134,9 @@ func cmdService(action string) error {
 		exe, _ = filepath.Abs(exe)
 		if pf := os.Getenv("ProgramFiles"); pf != "" && !strings.HasPrefix(strings.ToLower(exe), strings.ToLower(pf)) {
 			fmt.Fprintf(os.Stderr, "Warnung: %s liegt nicht unter %s. Ein Dienst sollte nur aus einem für Benutzer nicht beschreibbaren Ordner laufen.\n", exe, pf)
+		}
+		if err := store().Init(); err != nil {
+			return err
 		}
 		if _, err := store().LoadState(); err != nil {
 			return fmt.Errorf("zuerst registrieren (edgar-agent enroll): %w", err)

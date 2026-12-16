@@ -190,6 +190,63 @@ func TestLockoutAfterFailures(t *testing.T) {
 	}
 }
 
+// Ein richtiges Passwort darf die Fehlversuche beim zweiten Faktor nicht zurücksetzen.
+func TestPasswordDoesNotResetMFAFailures(t *testing.T) {
+	f := newFixture(t)
+	f.setup(t)
+	_, secret := f.loginFull(t, "anna")
+	ctx := context.Background()
+	f.clock = f.clock.Add(time.Minute)
+	wrong := func() error {
+		l, err := f.svc.Login(ctx, "anna", pw, "", "")
+		if err != nil {
+			return err
+		}
+		_, err = f.svc.VerifyMFA(ctx, l.Token, "abcdef", "", "")
+		return err
+	}
+	for i := 0; i < maxFailedLogins-1; i++ {
+		if err := wrong(); !errors.Is(err, ErrInvalidCode) {
+			t.Fatalf("Versuch %d: %v", i, err)
+		}
+	}
+	l, err := f.svc.Login(ctx, "anna", pw, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wrong(); !errors.Is(err, ErrInvalidCode) {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Login(ctx, "anna", pw, "", ""); !errors.Is(err, ErrLocked) {
+		t.Fatalf("nicht gesperrt: %v", err)
+	}
+	if _, err := f.svc.VerifyMFA(ctx, l.Token, f.code(secret), "", ""); !errors.Is(err, ErrLocked) {
+		t.Fatalf("offene Sitzung umgeht die Sperre: %v", err)
+	}
+	// Nach Ablauf der Sperre geht es weiter; die vollständige Anmeldung setzt den Zähler zurück.
+	f.clock = f.clock.Add(lockDuration + time.Second)
+	for range 2 {
+		if err := wrong(); !errors.Is(err, ErrInvalidCode) {
+			t.Fatal(err)
+		}
+		f.clock = f.clock.Add(time.Minute)
+		if l, err = f.svc.Login(ctx, "anna", pw, "", ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.svc.VerifyMFA(ctx, l.Token, f.code(secret), "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u, err := userByName(ctx, f.svc.pool, "anna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := f.svc.pool.QueryRow(ctx, "SELECT failed_logins FROM admin_user WHERE id::text=$1", u.ID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("Fehlversuche: %d %v", n, err)
+	}
+}
+
 func TestUnknownUserLooksLikeWrongPassword(t *testing.T) {
 	f := newFixture(t)
 	f.setup(t)

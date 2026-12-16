@@ -31,6 +31,7 @@ const (
 	maxInventory   = 16 << 20 // 16 MiB Inventar
 	maxEnrollBody  = 64 << 10
 	enrollPerMin   = 30 // Registrierungen pro Minute (gesamt) als Schutz
+	enrollPerIP    = 10
 	sendQueueDepth = 32
 )
 
@@ -55,14 +56,22 @@ type Server struct {
 	Hosts []string
 	// EnrollPerMinute begrenzt Registrierungen (0 = Standard 30).
 	EnrollPerMinute int
+	// EnrollPerIP begrenzt Registrierungen je Absenderadresse und Minute
+	// (0 = Standard 10), damit ein Rechner nicht die Grenze für alle aufbraucht.
+	EnrollPerIP int
 
 	enrollMu    sync.Mutex
-	enrollTimes []time.Time
+	enrollTimes []enrollTry
 	kioskLimit  kioskLimiter
 	patchNotify patchNotifier
 }
 
 type ctxDevice struct{}
+
+type enrollTry struct {
+	at time.Time
+	ip string
+}
 
 // TLSConfig: TLS 1.3, Client-Zertifikat optional (Pflicht wird pro Pfad
 // geprüft; die Registrierung kommt naturgemäß ohne Zertifikat).
@@ -167,15 +176,18 @@ func leafCert(r *http.Request) *x509.Certificate {
 	return r.Context().Value(ctxDevice{}).(*x509.Certificate)
 }
 
-// enrollAllowed begrenzt Registrierungen global (Schutz gegen Token-Raten).
-func (s *Server) enrollAllowed() bool {
+// enrollAllowed begrenzt Registrierungen je Adresse und insgesamt (Schutz gegen Token-Raten).
+func (s *Server) enrollAllowed(ip string) bool {
 	s.enrollMu.Lock()
 	defer s.enrollMu.Unlock()
-	now := time.Now()
+	now, same := time.Now(), 0
 	keep := s.enrollTimes[:0]
 	for _, t := range s.enrollTimes {
-		if now.Sub(t) < time.Minute {
+		if now.Sub(t.at) < time.Minute {
 			keep = append(keep, t)
+			if t.ip == ip {
+				same++
+			}
 		}
 	}
 	s.enrollTimes = keep
@@ -183,15 +195,19 @@ func (s *Server) enrollAllowed() bool {
 	if s.EnrollPerMinute > 0 {
 		limit = s.EnrollPerMinute
 	}
-	if len(keep) >= limit {
+	perIP := enrollPerIP
+	if s.EnrollPerIP > 0 {
+		perIP = s.EnrollPerIP
+	}
+	if len(keep) >= limit || same >= perIP {
 		return false
 	}
-	s.enrollTimes = append(s.enrollTimes, now)
+	s.enrollTimes = append(s.enrollTimes, enrollTry{now, ip})
 	return true
 }
 
 func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
-	if !s.enrollAllowed() {
+	if !s.enrollAllowed(clientIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "rate_limited", "zu viele Registrierungen, bitte später erneut")
 		return
 	}
@@ -205,6 +221,9 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, devices.ErrTokenInvalid):
 		s.Log.Warn("Registrierung mit ungültigem Token", "ip", clientIP(r), "hostname", req.Device.Hostname)
 		writeErr(w, http.StatusForbidden, "token_invalid", err.Error())
+	case errors.Is(err, devices.ErrBlocked):
+		s.Log.Warn("Registrierung eines gesperrten Geräts abgewiesen", "ip", clientIP(r), "hostname", req.Device.Hostname)
+		writeErr(w, http.StatusForbidden, "device_blocked", err.Error())
 	case errors.Is(err, devices.ErrBadInput):
 		writeErr(w, http.StatusBadRequest, "bad_request", "ungültige Geräteangaben oder CSR")
 	case err != nil:

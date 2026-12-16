@@ -242,6 +242,9 @@ func (r *Runtime) virtualGrub(ctx context.Context, ip, p, prefix string) (string
 		if err != nil || x.tpl.OS == "windows" {
 			return LocalBootGrub, true
 		}
+		if r.answersElsewhere(ctx, x, ip, "Bootmenü") {
+			return LocalBootGrub, true
+		}
 		r.rememberIP(ip, x.ID)
 		med, err := r.S.medium(x.tpl.BootMedia)
 		if err != nil {
@@ -364,6 +367,10 @@ func (r *Runtime) handlePlan(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "Für dieses Gerät gibt es keinen Windows-Installationsauftrag.", http.StatusNotFound)
 		return
 	}
+	if r.answersElsewhere(req.Context(), x, clientIP(req), "Installationsplan") {
+		http.Error(w, "Zuweisung ist an eine andere Adresse gebunden", http.StatusForbidden)
+		return
+	}
 	img, err := r.S.medium(x.tpl.ImageMedia)
 	if err != nil || img.Image == "" {
 		r.transition(req.Context(), x.ID, StateFailed, 0, "Fehler", "Windows-Image "+x.tpl.ImageMedia+" nicht gefunden", clientIP(req))
@@ -392,6 +399,50 @@ func (r *Runtime) handlePlan(w http.ResponseWriter, req *http.Request) {
 
 // answerFiles enthalten Geheimnisse und dürfen nur begrenzt oft abgerufen werden.
 var answerFiles = map[string]bool{"unattend.xml": true, "setupcomplete.cmd": true, "preseed.cfg": true, "user-data": true, "finish.sh": true}
+
+// bindAnswers bindet die Antwortdateien an die erste Adresse, die sie abruft.
+// PXE kennt kein Geheimnis des Geräts, MAC und UUID lassen sich fälschen: Der
+// Zweite bekommt nichts, und der Administrator sieht die Meldung. Gebunden wird
+// erst hier, weil sich die Adresse zwischen Firmware und Installationssystem
+// ändern kann.
+func (r *Runtime) bindAnswers(ctx context.Context, x *row, ip, what string) bool {
+	var bound string
+	err := r.S.pool.QueryRow(ctx, "UPDATE osd_assignment SET answer_ip = CASE WHEN answer_ip = '' THEN $2 ELSE answer_ip END WHERE id::text=$1 RETURNING answer_ip", x.ID, ip).Scan(&bound)
+	if err != nil {
+		r.log().Warn("OSD: Adresse nicht gespeichert", "zuweisung", x.ID, "fehler", err)
+		return false
+	}
+	// Der Linux-Installer kann nach dem Laden der Antwortdatei das Netzwerk neu einrichten und
+	// eine andere Adresse bekommen. Das Abschlussskript darf deshalb beim ersten Abruf wechseln.
+	if bound != ip && what == "finish.sh" && x.State != StateFinalizing {
+		tag, err := r.S.pool.Exec(ctx, "UPDATE osd_assignment SET answer_ip=$2 WHERE id::text=$1 AND answer_ip=$3 AND state <> 'finalizing'", x.ID, ip, bound)
+		if err == nil && tag.RowsAffected() == 1 {
+			r.transition(ctx, x.ID, "", 0, "Warnung", fmt.Sprintf("Adresse während der Installation gewechselt: %s → %s. Gehören nicht beide zu diesem Gerät, Installation abbrechen.", bound, ip), "")
+			return true
+		}
+	}
+	return r.sameClient(ctx, x, bound, ip, what)
+}
+
+// answersElsewhere: Wurden die Antwortdateien schon an eine andere Adresse
+// ausgeliefert? Dann gibt es auch kein Installations-Token mehr.
+func (r *Runtime) answersElsewhere(ctx context.Context, x *row, ip, what string) bool {
+	var bound string
+	if err := r.S.pool.QueryRow(ctx, "SELECT answer_ip FROM osd_assignment WHERE id::text=$1", x.ID).Scan(&bound); err != nil {
+		return true
+	}
+	return bound != "" && !r.sameClient(ctx, x, bound, ip, what)
+}
+
+func (r *Runtime) sameClient(ctx context.Context, x *row, bound, ip, what string) bool {
+	if bound == ip {
+		return true
+	}
+	r.log().Warn("OSD: Abruf von fremder Adresse abgewiesen", "zuweisung", x.ID, "datei", what, "adresse", ip, "gebunden", bound)
+	r.transition(ctx, x.ID, "", 0, "Warnung", fmt.Sprintf("%s von %s abgewiesen: Die Antwortdateien gingen bereits an %s. "+
+		"Gehört eine der Adressen nicht zu diesem Gerät, Installation abbrechen, Kennwort und Registrierung als bekannt ansehen. Sonst Zuweisung abbrechen und wiederholen.", what, ip, bound), "")
+	return false
+}
 
 func (r *Runtime) countFetch(ctx context.Context, id string) bool {
 	var n int
@@ -444,6 +495,10 @@ func (r *Runtime) handleTokenFile(w http.ResponseWriter, req *http.Request) {
 		r.log().Warn("OSD: "+msg, "zuweisung", x.ID, "fehler", err)
 		r.transition(ctx, x.ID, "", 0, "Fehler", msg+": "+err.Error(), ip)
 		http.Error(w, msg, http.StatusInternalServerError)
+	}
+	if answerFiles[file] && !r.bindAnswers(ctx, x, ip, file) {
+		http.Error(w, "Zuweisung ist an eine andere Adresse gebunden", http.StatusForbidden)
+		return
 	}
 	if answerFiles[file] && !r.countFetch(ctx, x.ID) {
 		r.transition(ctx, x.ID, "", 0, "gesperrt", "Antwortdateien zu oft abgerufen – Zuweisung wiederholen", ip)

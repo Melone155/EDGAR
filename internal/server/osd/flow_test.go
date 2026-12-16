@@ -346,6 +346,112 @@ func TestWindowsDeployment(t *testing.T) {
 	}
 }
 
+// Antwortdateien gehen nur an die erste Adresse; andere werden abgewiesen und gemeldet.
+func TestAnswersBoundToFirstAddress(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	tp, _ := f.s.SaveTemplate(ctx, anna, Template{Name: "W", OS: "windows", BootMedia: "winpe/win11", ImageMedia: "windows/win11-24h2", ImageIndex: 1,
+		Locale: "de-DE", Keyboard: "de", Timezone: "Europe/Berlin", AdminUser: "lokaladmin"})
+	a, err := f.s.CreateAssignment(ctx, anna, NewAssignment{MAC: "00:15:5d:0a:0b:0c", Hostname: "PC-1", TemplateID: tp.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := f.rt.Handler()
+	do := func(method, ip, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.RemoteAddr = ip + ":40000"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	plan := func(ip string) (int, string) {
+		w := do("POST", ip, "/osd/v1/winpe/plan", `{"macs":["00:15:5d:0a:0b:0c"]}`)
+		var p Plan
+		_ = json.Unmarshal(w.Body.Bytes(), &p)
+		return w.Code, "/osd/t/" + p.Token + "/"
+	}
+	// Vor der ersten Antwortdatei darf sich die Adresse noch ändern (Neustart von WinPE).
+	if st, _ := plan("10.0.0.5"); st != 200 {
+		t.Fatal(st)
+	}
+	st, u := plan("10.0.0.6")
+	if st != 200 || do("GET", "10.0.0.6", u+"unattend.xml", "").Code != 200 || do("GET", "10.0.0.6", u+"setupcomplete.cmd", "").Code != 200 {
+		t.Fatal("rechtmäßiger Abruf abgewiesen")
+	}
+	for _, file := range []string{"unattend.xml", "setupcomplete.cmd"} {
+		if w := do("GET", "10.0.0.66", u+file, ""); w.Code != 403 || strings.Contains(w.Body.String(), "pt_") {
+			t.Errorf("%s an fremde Adresse: %d", file, w.Code)
+		}
+	}
+	if st, _ := plan("10.0.0.66"); st != 403 {
+		t.Errorf("Plan an fremde Adresse: %d", st)
+	}
+	if st, _ := plan("10.0.0.6"); st != 200 {
+		t.Errorf("Plan an gebundene Adresse: %d", st)
+	}
+	evs, _ := f.s.Events(ctx, a.ID)
+	n := 0
+	for _, e := range evs {
+		if e.Stage == "Warnung" && strings.Contains(e.Message, "10.0.0.66") && strings.Contains(e.Message, "10.0.0.6.") {
+			n++
+		}
+	}
+	if n != 3 {
+		t.Errorf("%d Warnungen: %+v", n, evs)
+	}
+	if err := f.s.Cancel(ctx, anna, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Retry(ctx, anna, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if st, u = plan("10.0.0.7"); st != 200 || do("GET", "10.0.0.7", u+"unattend.xml", "").Code != 200 {
+		t.Error("nach Wiederholen noch gebunden")
+	}
+}
+
+// Der Linux-Installer darf zwischen Antwortdatei und Abschlussskript einmal die Adresse wechseln.
+func TestLinuxAddressChange(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	tp, _ := f.s.SaveTemplate(ctx, anna, Template{Name: "U", OS: "ubuntu", BootMedia: "linux/ubuntu-24.04", Locale: "de-DE", Keyboard: "de", Timezone: "Europe/Berlin", AdminUser: "lokaladmin"})
+	a, err := f.s.CreateAssignment(ctx, anna, NewAssignment{MAC: "52:54:00:12:34:56", Hostname: "srv-01", TemplateID: tp.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := f.rt.forBoot(ctx, "52:54:00:12:34:56", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := f.rt.Handler()
+	for i, c := range []struct {
+		ip, file string
+		want     int
+	}{
+		{"10.0.0.5", "user-data", 200}, {"10.0.0.66", "user-data", 403}, {"10.0.0.6", "finish.sh", 200},
+		{"10.0.0.6", "finish.sh", 200}, {"10.0.0.66", "finish.sh", 403}, {"10.0.0.5", "finish.sh", 403},
+	} {
+		req := httptest.NewRequest("GET", "/osd/t/"+x.sec.Token+"/"+c.file, nil)
+		req.RemoteAddr = c.ip + ":40000"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != c.want {
+			t.Errorf("%d %s von %s: %d statt %d", i, c.file, c.ip, w.Code, c.want)
+		}
+	}
+	if cfg, _ := f.rt.virtualGrub(ctx, "10.0.0.66", "grub/edgar-52:54:00:12:34:56.cfg", ""); cfg != LocalBootGrub {
+		t.Error("Bootmenü mit Token an fremde Adresse")
+	}
+	evs, _ := f.s.Events(ctx, a.ID)
+	changed := false
+	for _, e := range evs {
+		changed = changed || strings.Contains(e.Message, "gewechselt: 10.0.0.5 → 10.0.0.6")
+	}
+	if !changed {
+		t.Errorf("Wechsel nicht gemeldet: %+v", evs)
+	}
+}
+
 func TestLinuxDeployment(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()

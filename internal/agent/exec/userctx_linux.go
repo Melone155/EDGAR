@@ -9,6 +9,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"os/user"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -20,7 +21,8 @@ type userCtx struct {
 	uid, gid uint32
 	groups   []uint32
 	env      []string
-	dir      string // Arbeitsordner, gehört dem Benutzer
+	dir      string // Skripte und Programme des Agenten: gehört root, für den Benutzer nur betretbar
+	work     string // Arbeitsordner, gehört dem Benutzer; der Agent schreibt hier nie
 	name     string
 }
 
@@ -95,15 +97,9 @@ func (ru *run) newUserCtx() (*userCtx, error) {
 			}
 		}
 	}
-	dir, err := os.MkdirTemp("", "edgar-user-")
-	if err != nil {
+	if err := uc.makeDirs(""); err != nil {
 		return nil, err
 	}
-	if err := os.Chown(dir, uid, gid); err != nil {
-		os.RemoveAll(dir)
-		return nil, err
-	}
-	uc.dir = dir
 	runtimeDir := fmt.Sprintf("/run/user/%d", uid)
 	uc.env = []string{"HOME=" + u.HomeDir, "USER=" + u.Username, "LOGNAME=" + u.Username, "SHELL=/bin/sh",
 		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG=" + os.Getenv("LANG"),
@@ -117,13 +113,36 @@ func (ru *run) newUserCtx() (*userCtx, error) {
 	return uc, nil
 }
 
+// makeDirs legt die beiden Ordner an. Könnte der Benutzer in den Ordner
+// schreiben, in dem der Agent (root) Dateien ablegt, ließe sich der Agent über
+// Verknüpfungen auf fremde Dateien umlenken. Daher zwei Ordner.
+func (u *userCtx) makeDirs(base string) error {
+	dir, err := os.MkdirTemp(base, "edgar-user-")
+	if err != nil {
+		return err
+	}
+	work := filepath.Join(dir, "work")
+	if err = os.Mkdir(work, 0o700); err == nil {
+		if err = os.Chown(work, int(u.uid), int(u.gid)); err == nil {
+			err = os.Chmod(dir, 0o711)
+		}
+	}
+	if err != nil {
+		os.RemoveAll(dir)
+		return err
+	}
+	u.dir, u.work = dir, work
+	return nil
+}
+
 // applyUser startet den Prozess mit den Rechten des Benutzers.
 func applyUser(cmd *osexec.Cmd, u *userCtx) {
-	cmd.Dir = u.dir
+	cmd.Dir = u.work
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: u.uid, Gid: u.gid, Groups: u.groups}, Setpgid: true}
 }
 
-// ownFile übergibt eine Datei an den Benutzer (Skript, Programm).
+// ownFile übergibt eine fertige Datei an den Benutzer (Skript, Programm). Sie
+// liegt in einem Ordner von root und wird danach nicht mehr angefasst.
 func ownFile(path string, u *userCtx) error {
 	if u == nil {
 		return nil

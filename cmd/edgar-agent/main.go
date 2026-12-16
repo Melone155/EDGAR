@@ -143,6 +143,9 @@ func cmdRun() error {
 	if err := requireAdmin(); err != nil {
 		return err
 	}
+	if err := store().Init(); err != nil {
+		return err
+	}
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

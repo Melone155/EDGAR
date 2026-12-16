@@ -489,7 +489,7 @@ func (s *Service) Retry(ctx context.Context, actor audit.Actor, id string) (*Ass
 			return err
 		}
 		sec := secrets{Token: randomToken(), AdminPassword: RandomPassword(), ODJ: old.ODJ}
-		_, err = tx.Exec(ctx, `UPDATE osd_assignment SET state='pending', progress=0, message='', token_hash=$2, secrets_enc=$3, answer_fetches=0,
+		_, err = tx.Exec(ctx, `UPDATE osd_assignment SET state='pending', progress=0, message='', token_hash=$2, secrets_enc=$3, answer_fetches=0, answer_ip='',
 			enroll_token_id=NULL, device_id=NULL, started_at=NULL, finished_at=NULL, expires_at=$4 WHERE id::text=$1`,
 			id, hashToken(sec.Token), s.seal(id, sec), s.now().Add(DefaultValidity))
 		if err != nil {

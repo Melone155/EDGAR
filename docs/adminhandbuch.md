@@ -20,7 +20,7 @@ Einzelthemen stehen in den Modulhandbüchern:
 - Anmeldung mit Benutzername, Passwort und Authenticator-App (TOTP), oder per SSO, falls eingerichtet.
 - Nach 30 Minuten ohne Aktivität bzw. spätestens nach 12 Stunden ist eine neue Anmeldung nötig.
 - **Passwort:** mindestens 12 Zeichen. Abgelehnt werden der eigene Benutzername, häufige Passwörter wie „Sommer2026!“ und reine Ziffernfolgen. Am besten eignet sich ein Satz aus mehreren Wörtern.
-- Nach 5 Fehlversuchen ist das Konto 15 Minuten gesperrt.
+- Nach 5 Fehlversuchen ist das Konto 15 Minuten gesperrt. Falsche Passwörter und falsche Codes zählen zusammen, bis eine Anmeldung vollständig gelingt.
 - **Handy verloren:** Ein anderer Admin setzt unter *Administratoren* den zweiten Faktor zurück. Gibt es keinen anderen Admin, hilft das Notfallhandbuch, Abschnitt 3.
 
 ## 2. Administratoren verwalten
@@ -40,7 +40,9 @@ Einzelthemen stehen in den Modulhandbüchern:
 
 **Die Pakete sind vertraulich:** Der Schlüssel läuft nicht ab. Wer ein Paket hat, kann damit Geräte anmelden. Ist eines in fremde Hände geraten oder wurde ein Gerät gesperrt, *Bisherige Pakete sperren* wählen und die Pakete neu herunterladen. Registrierte Geräte bleiben verbunden. Wird das MSI nachträglich signiert, macht der Einbau beim Download die Signatur ungültig.
 
-**Gerät sperren** (verloren, ausgemustert, verdächtig): *Geräte* → Gerät → *Sperren*. Das Gerät wird sofort getrennt. Hinterlegte BitLocker-Schlüssel bleiben abrufbar.
+**Gerät sperren** (verloren, ausgemustert, verdächtig): *Geräte* → Gerät → *Sperren*. Das Gerät wird sofort getrennt und kommt auch mit einem Installationspaket nicht zurück. Hinterlegte BitLocker-Schlüssel bleiben abrufbar. Soll es wieder aufgenommen werden: *Geräte* → *gesperrte und ersetzte anzeigen* → Gerät → *Wieder zulassen*. Eine neue Zuweisung im OS-Deployment hebt die Sperre ebenfalls auf.
+
+**Status „ersetzt“:** Der Rechner hat sich neu registriert, etwa nach einer Neuinstallation. War keine geplant, den neuen Eintrag und das Audit-Log prüfen.
 
 ## 4. Aufgaben und Aufträge
 - Eine **Aufgabe** besteht aus Schritten, etwa Paket installieren, Skript ausführen, Datei kopieren, Registry setzen oder Dienst steuern. Die Schritt-Typen und ihre Felder zeigt der Editor.

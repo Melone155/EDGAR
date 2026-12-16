@@ -16,4 +16,4 @@ Please test only against systems you own or are allowed to test.
 
 ## Background
 
-The [security review](docs/sicherheitspruefung.md) (German) contains the threat model and the known residual risks.
+The [threat model](docs/threat-model.md) describes assets, trust boundaries and threats. The [security review](docs/sicherheitspruefung.md) contains the ASVS checklist and the known residual risks. Both are in German.

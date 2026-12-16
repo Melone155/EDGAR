@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -215,5 +216,50 @@ func TestPINRequest(t *testing.T) {
 	defer cancel()
 	if r := <-ask(tctx); !errors.Is(r.err, context.DeadlineExceeded) || srv.PendingPIN() {
 		t.Errorf("Zeitlimit: %+v", r)
+	}
+}
+
+// Nicht zugelassene Sitzungen sehen die PIN-Anfrage nicht und können sie nicht
+// beantworten. Wird die Sitzung aktiv, kommt die Anfrage nach.
+func TestPINOnlyForAllowedPeer(t *testing.T) {
+	old := pinRecheck
+	pinRecheck = 50 * time.Millisecond
+	defer func() { pinRecheck = old }()
+	var active atomic.Bool
+	srv := &Server{Handler: stub{}, Info: HelloResult{ProtocolVersion: ProtocolVersion}, PINPeer: func(Peer) bool { return active.Load() }}
+	c, err := dial(t, listen(t, srv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	got := make(chan string, 1)
+	go func() { p, _ := srv.RequestPIN(ctx, "C:", 6, I18n{}); got <- p }()
+	select {
+	case <-c.PINRequests():
+		t.Fatal("PIN-Anfrage an nicht aktive Sitzung")
+	case <-time.After(300 * time.Millisecond):
+	}
+	srv.mu.Lock()
+	id := ""
+	for k := range srv.pins {
+		id = k
+	}
+	srv.mu.Unlock()
+	if err := c.SubmitPIN(ctx, id, "24681357", false); err == nil {
+		t.Fatal("PIN aus nicht aktiver Sitzung angenommen")
+	}
+	active.Store(true)
+	select {
+	case r := <-c.PINRequests():
+		if err := c.SubmitPIN(ctx, r.RequestID, "24681357", false); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("Anfrage nach Sitzungswechsel nicht nachgereicht")
+	}
+	if p := <-got; p != "24681357" {
+		t.Fatalf("PIN %q", p)
 	}
 }

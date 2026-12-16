@@ -69,6 +69,9 @@ func TestSetupCompleteAndFinish(t *testing.T) {
 	if !strings.Contains(s, "ENROLLTOKEN=pt_abcDEF123-_x") || !strings.Contains(s, "BOOTSTRAP="+in.Bootstrap) || !strings.Contains(s, "\r\n") || !strings.Contains(s, `del /q "%~f0"`) {
 		t.Errorf("%s", s)
 	}
+	if strings.Contains(s, "msiexec") && strings.Contains(strings.Split(s, "msiexec")[1], "/l*v") {
+		t.Error("ausführliches MSI-Protokoll enthält das Registrierungstoken")
+	}
 	bad := in
 	bad.EnrollToken = "x & calc.exe"
 	if _, err := bad.SetupComplete(); err == nil {

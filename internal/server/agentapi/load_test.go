@@ -28,7 +28,7 @@ func TestLoad(t *testing.T) {
 		t.Skip("nur mit EDGAR_LOADTEST=<Anzahl>")
 	}
 	e := newEnv(t)
-	e.srv.EnrollPerMinute = 100000
+	e.srv.EnrollPerMinute, e.srv.EnrollPerIP = 100000, 100000
 	ctx := context.Background()
 	pool := e.dev.Pool()
 	jobSvc, err := jobs.New(ctx, pool, e.audit, bytes.Repeat([]byte{4}, 32))

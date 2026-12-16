@@ -60,7 +60,7 @@ type Service struct {
 
 func New(pool *pgxpool.Pool, a *audit.Log) *Service {
 	return &Service{pool: pool, audit: a,
-		HTTP:    &http.Client{Timeout: 30 * time.Minute},
+		HTTP:    &http.Client{Timeout: 30 * time.Minute, CheckRedirect: httpsOnly},
 		OSVBase: "https://osv-vulnerabilities.storage.googleapis.com", MSRCBase: "https://api.msrc.microsoft.com", NVDBase: "https://services.nvd.nist.gov"}
 }
 

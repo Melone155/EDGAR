@@ -98,7 +98,8 @@ Ursachen: TOTP-Gerät verloren, Konto gesperrt (5 Fehlversuche → 15 min), SSO-
 ### 4b. Gerät verloren/gestohlen oder Agent kompromittiert
 1. *Geräte* → Gerät → **Sperren**. Das Zertifikat ist sofort ungültig, und die Verbindung wird getrennt.
 2. BitLocker-Wiederherstellungsschlüssel des Geräts nur bei Bedarf abrufen. Er steht weiterhin zur Verfügung, die Schlüssel bleiben auch bei gesperrten Geräten erhalten.
-3. Ein wiedergefundenes Gerät wird mit einem neu heruntergeladenen Agent-Paket neu registriert (vorher den alten Agenten samt Daten entfernen).
+3. Zusätzlich *Bisherige Pakete sperren* (4c), falls auf dem Gerät ein Agent-Paket lag.
+4. Ein wiedergefundenes Gerät erst *Wieder zulassen*, dann wird es mit einem neu heruntergeladenen Agent-Paket neu registriert (vorher den alten Agenten samt Daten entfernen).
 
 ### 4c. Agent-Paket oder Registrierungstoken abgeflossen
 *Geräte → Agent herunterladen → Bisherige Pakete sperren*. Gerätenamen der Registrierungen seit dem Erstellen des Tokens prüfen, fremde Geräte sperren.

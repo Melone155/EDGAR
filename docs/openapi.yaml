@@ -246,6 +246,12 @@ paths:
       summary: Gerät sperren (Zertifikat ungültig, Verbindung wird getrennt)
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/devices/{id}/unblock:
+    post:
+      tags: [Geräte]
+      summary: Gesperrtes Gerät wieder zur Registrierung zulassen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
   /api/v1/devices/{id}/inventory:
     post:
       tags: [Geräte]
