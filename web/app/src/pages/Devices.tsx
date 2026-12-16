@@ -92,7 +92,7 @@ export function Devices() {
       {q.isLoading ? <Spinner /> : (
         <DataGrid id="devices" data={data} columns={columns} getRowId={(d) => d.id} selectable csvName="geraete"
           initialSort={[{ id: "hostname", desc: false }]} initialHidden={["arch", "enrolledAt"]}
-          empty={<>Noch keine Geräte. <Link to="/registrierung">Registrierungstoken erzeugen</Link></>}
+          empty={<>Noch keine Geräte. <Link to="/registrierung">Agent herunterladen</Link></>}
           toolbar={(sel, clear) => {
             const active = sel.filter((d) => !d.revokedAt);
             return <>

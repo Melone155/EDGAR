@@ -107,4 +107,4 @@ Die Installation läuft über **Preseed**: LVM, Standard und SSH, Spiegel deb.de
 | WinPE: „Kein Installationsauftrag“ | Zuweisung inzwischen abgebrochen oder abgelaufen. |
 | „Windows-Image fehlt auf dem Server“ | Medien prüfen (Reiter „Medien“). |
 | „keine Rückmeldung seit 6 Stunden“ | Bildschirm am Gerät prüfen, Zuweisung wiederholen. |
-| „Agent hat sich nicht registriert“ | Netz vom neuen System zum Agent-Port, Agent-Version unter Agent-Updates „für alle“ freigegeben? |
+| „Agent hat sich nicht registriert“ | Netz vom neuen System zum Agent-Port, enthält das Server-Image Agent-Pakete (*Geräte → Agent herunterladen*) oder ist unter Agent-Updates eine Version „für alle“ freigegeben? |

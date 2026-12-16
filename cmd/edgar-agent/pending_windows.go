@@ -27,7 +27,8 @@ func pendingEnrollment() (*config.Bootstrap, string, error) {
 	b64, _, _ := k.GetStringValue("Bootstrap")
 	token, _, _ := k.GetStringValue("EnrollToken")
 	if strings.TrimSpace(b64) == "" || strings.TrimSpace(token) == "" {
-		return nil, "", errNoPending
+		pkg, _, _ := k.GetStringValue("Package")
+		return parsePackageValue(pkg)
 	}
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64))
 	if err != nil {
@@ -49,4 +50,5 @@ func clearPendingToken() {
 	}
 	defer k.Close()
 	_ = k.DeleteValue("EnrollToken")
+	_ = k.DeleteValue("Package")
 }

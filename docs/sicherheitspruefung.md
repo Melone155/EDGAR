@@ -154,7 +154,7 @@ Vertrauensgrenzen: **G1** Admin-Browser/Admin-Client → Reverse Proxy → API �
 | T3 | G1 | T: CSRF | Token + Origin + SameSite, automatisch getestet | gering |
 | T4 | G1 | E: kompromittiertes Admin-Konto | nur persönliche Konten, Audit-Log, Abruf von Schlüsseln mit Grund; **aber:** ein Admin kann alles (eine Rolle) | **mittel**: organisatorisch (wenige Admins, Audit-Auswertung) |
 | T5 | G1 | R: Admin bestreitet Aktion | Audit-Log mit Hash-Kette, Trigger gegen Änderung, Export | gering |
-| T6 | G2 | S: gefälschter Agent | Registrierung nur mit Token (Ablauf, Nutzungszahl), Gerätezertifikat, Sperre | gering |
+| T6 | G2 | S: gefälschter Agent | Registrierung nur mit Token oder Paketschlüssel (unbefristet, sperrbar), Gerätezertifikat, Sperre | mittel: Wer ein Agent-Paket besitzt, kann Geräte anmelden |
 | T7 | G2 | S: gefälschter Server | Agent pinnt die Geräte-CA aus der Bootstrap-Datei | gering |
 | T8 | G2 | T: manipulierter Auftrag/Paket | Ed25519-Signatur, SHA-256, Nonce, Ablauf | gering |
 | T9 | G2 | I: Diebstahl des Gerätezertifikats | Schlüssel nur für SYSTEM/root lesbar, Zertifikat kurzlebig, Sperre in der Oberfläche | gering |

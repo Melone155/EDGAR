@@ -11,7 +11,9 @@ Unterstützt: Debian 12/13, Ubuntu 22.04/24.04 (Desktop und Server), amd64 und a
 Gebaut werden beide in der CI (Job `linux-agent`, Artefakt `agent-linux`) – ohne dpkg-Werkzeuge über `tools/mkdeb`, geprüft mit `dpkg-deb` und einer Probeinstallation.
 
 ## Installation und Registrierung
-Die Befehle mit Token zeigt die Oberfläche unter **Registrierung** nach dem Erzeugen eines Tokens.
+Am einfachsten das Paket unter **Agent herunterladen** laden und mit `apt install ./edgar-agent_<version>_amd64.deb` installieren: Serveradresse und Registrierungsschlüssel sind eingebaut (`/etc/edgar-agent/enroll.json`, nur root; der Agent löscht die Datei nach der Registrierung).
+
+Mit einem unveränderten Paket aus der CI und einem eigenen Token (`POST /api/v1/enrollment-tokens`):
 
 **Einzelnes Gerät**
 ```

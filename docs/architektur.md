@@ -64,7 +64,7 @@ Alle Server-Rollen sind **dasselbe Programm** (`cmd/edgar-server`) mit unterschi
 ## 4. Abläufe
 
 **Registrierung eines Agenten:**
-1. Der Agent erhält Bootstrap-Datei (Server-URL, CA) und Registrierungstoken.
+1. Der Agent erhält Bootstrap-Daten (Server-URL, CA) und Registrierungstoken, normalerweise eingebaut ins heruntergeladene MSI/.deb (`internal/server/agentpkg`).
 2. Er erzeugt ein Schlüsselpaar und sendet einen CSR mit dem Token.
 3. Der Server prüft das Token (Ablauf, Nutzungszahl) und stellt das Gerätezertifikat aus.
 4. Danach läuft jede Anfrage mit dem Gerätezertifikat. Bei jeder Anfrage gleicht der Server mit der Datenbank ab (Sperre wirkt sofort).

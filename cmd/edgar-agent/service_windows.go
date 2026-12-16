@@ -50,6 +50,7 @@ func (handler) Execute(args []string, req <-chan svc.ChangeRequest, status chan<
 	log := slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
+	go protectCachedMSI(ctx, log)
 	go func() {
 		defer close(done)
 		for {

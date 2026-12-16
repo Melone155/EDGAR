@@ -180,15 +180,12 @@ for (const [label, expect] of [["Geräte", "Noch keine Geräte"], ["Aufgaben", "
   await waitFor(`Seite ${label}`, () => byText("h1", label) && document.querySelector(".content").textContent.includes(expect));
 }
 
-step("5 Registrierungstoken erzeugen");
-await nav("Registrierung");
-await waitFor("Formular", () => input("validHours"));
-setValue(input("description"), "Smoke-Test");
-setValue(input("maxUses"), "1");
-click(await button("Token erzeugen"));
-const token = (await waitFor("Token", () => /^pt_/.test(document.querySelector("code[data-token]")?.textContent ?? "") && document.querySelector("code[data-token]"))).textContent.trim();
-await waitFor("Befehle", () => byText("pre.code-block", `ENROLLTOKEN=${token}`) && byText("pre.code-block", "msiexec /i edgar-agent-0.1.0-x64.msi /qn BOOTSTRAP="));
-await waitFor("Installationsskripte und Downloads", () => byText("pre.code-block", "Invoke-WebRequest") && byText("pre.code-block", "EDGAR_ENDE") && document.querySelector("a[href='/api/v1/agent-packages/edgar-agent-0.1.0-x64.msi']"));
+step("5 Agent herunterladen");
+await nav("Agent herunterladen");
+await waitFor("Downloads", () => document.querySelector("a[href='/api/v1/agent-packages/edgar-agent-0.1.0-x64.msi']") && document.querySelector("a[href='/api/v1/agent-packages/edgar-agent_0.1.0_amd64.deb']") && byText("pre.code-block", "msiexec /i edgar-agent-0.1.0-x64.msi /qn"));
+// Den Testagenten startet Go mit einem eigenen Token (über die API, wie bei Automatisierung)
+const csrf = (await (await window.fetch("/api/v1/me")).json()).csrfToken;
+const token = (await (await window.fetch("/api/v1/enrollment-tokens", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf }, body: JSON.stringify({ description: "Smoke-Test", validHours: 1, maxUses: 1 }) })).json()).token;
 console.log("TOKEN=" + token);
 
 step("6 Gerät erscheint online, Testring");
@@ -524,14 +521,11 @@ await waitFor("Hardware", () => byText("h2", "Prozessoren"));
 click(byText("button.tab", "Ausführungen"));
 await waitFor("Ausführungen des Geräts", () => $$("td").filter((t) => t.textContent.includes("Smoke-")).length >= 2 && byText(".badge", "erfolgreich"));
 
-step("16 Registrierung (Token aufgebraucht, neues widerrufen)");
-await nav("Registrierung");
-await waitFor("erstes Token aufgebraucht", () => row("Smoke-Test")?.textContent.includes("aufgebraucht"));
-setValue(input("description"), "Zweites-Token");
-click(await button("Token erzeugen"));
-await waitFor("zweites Token aktiv", () => row("Zweites-Token")?.textContent.includes("aktiv"));
-click(row("Zweites-Token").querySelector("button"));
-await waitFor("Token widerrufen", () => row("Zweites-Token")?.textContent.includes("widerrufen"));
+step("16 Bisherige Pakete sperren");
+await window.fetch("/api/v1/enrollment-tokens", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf }, body: JSON.stringify({ description: "Zweites-Token", validHours: 1, maxUses: 1 }) });
+await nav("Agent herunterladen");
+click(await button("Bisherige Pakete sperren"));
+await waitFor("gesperrt", () => byText(".notice", "Alte Pakete gesperrt"));
 
 step("17 Agent-Updates");
 await nav("Agent-Updates");

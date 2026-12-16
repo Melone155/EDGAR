@@ -43,7 +43,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   // Abgelaufene Sitzung irgendwo in der App -> zurück zur Anmeldung
   useEffect(() => {
-    const h = () => setView({ kind: "login", notice: "Sitzung abgelaufen, bitte erneut anmelden." });
+    // Nur aus der angemeldeten Ansicht: Nach dem Abmelden können noch Antworten (401) eintreffen.
+    const h = () => setView((v) => v.kind === "auth" ? { kind: "login", notice: "Sitzung abgelaufen, bitte erneut anmelden." } : v);
     window.addEventListener("edgar:unauthenticated", h);
     return () => window.removeEventListener("edgar:unauthenticated", h);
   }, []);

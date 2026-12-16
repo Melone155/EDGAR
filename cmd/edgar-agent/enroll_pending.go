@@ -22,6 +22,7 @@ var errNotEnrolled = errors.New("nicht registriert und keine Registrierungsdaten
 func ensureEnrolled(ctx context.Context, log *slog.Logger) error {
 	st := store()
 	if _, err := st.LoadState(); err == nil {
+		clearPendingToken() // z. B. nach einem Update mit einem Paket, das den Schlüssel enthält
 		return nil
 	} else if !errors.Is(err, config.ErrNotEnrolled) {
 		return err
@@ -54,6 +55,40 @@ func ensureEnrolled(ctx context.Context, log *slog.Logger) error {
 			wait *= 2
 		}
 	}
+}
+
+// pendingData: vorbereitete Registrierung, im .deb als enroll.json, im MSI als
+// Base64 im Registrierungswert "Package".
+type pendingData struct {
+	Bootstrap string `json:"bootstrap"` // Base64 der bootstrap.json (wie BOOTSTRAP beim MSI)
+	Token     string `json:"token"`
+}
+
+func parsePending(b []byte) (*config.Bootstrap, string, error) {
+	var p pendingData
+	if err := json.Unmarshal(b, &p); err != nil || strings.TrimSpace(p.Bootstrap) == "" || strings.TrimSpace(p.Token) == "" {
+		return nil, "", errNoPending
+	}
+	boot, err := decodeBootstrap(p.Bootstrap)
+	if err != nil {
+		return nil, "", err
+	}
+	return boot, strings.TrimSpace(p.Token), nil
+}
+
+// packageSlot: Kennung und Füllzeichen im MSI (siehe internal/server/agentpkg).
+const packageSlot = "EDGAR-PAKET:"
+
+func parsePackageValue(v string) (*config.Bootstrap, string, error) {
+	v, ok := strings.CutPrefix(v, packageSlot)
+	if v = strings.TrimRight(v, "."); !ok || v == "" { // MSI ohne eingebaute Registrierung
+		return nil, "", errNoPending
+	}
+	raw, err := base64.StdEncoding.DecodeString(v)
+	if err != nil {
+		return nil, "", errors.New("Registrierungsdaten im MSI beschädigt")
+	}
+	return parsePending(raw)
 }
 
 // decodeBootstrap liest die Bootstrap-Daten in der Base64-Form, die die

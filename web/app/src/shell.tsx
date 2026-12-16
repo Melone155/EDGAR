@@ -1,6 +1,6 @@
 // Rahmen der App: Seitenleiste, Kopfzeile, Inhaltsbereich.
 import { NavLink, Outlet } from "react-router-dom";
-import { Activity, Boxes, Bug, HardDriveDownload, Lock, Store, ShieldAlert, ClipboardList, FolderArchive, KeyRound, LayoutDashboard, LogOut, Monitor, PackageCheck, ScrollText, ShieldCheck, Terminal, Users } from "lucide-react";
+import { Activity, Boxes, Bug, Download, HardDriveDownload, Lock, Store, ShieldAlert, ClipboardList, FolderArchive, LayoutDashboard, LogOut, Monitor, PackageCheck, ScrollText, ShieldCheck, Terminal, Users } from "lucide-react";
 import { useState, type ComponentType } from "react";
 import { PasswordForm, useAuth } from "./auth";
 import { Modal } from "./ui";
@@ -22,7 +22,7 @@ const sections: { title?: string; items: NavItem[] }[] = [
     { to: "/sicherheit", label: "Defender & Verschlüsselung", icon: Lock },
   ] },
   { title: "Verwaltung", items: [
-    { to: "/registrierung", label: "Registrierung", icon: KeyRound },
+    { to: "/registrierung", label: "Agent herunterladen", icon: Download },
     { to: "/agent-updates", label: "Agent-Updates", icon: PackageCheck },
     { to: "/administratoren", label: "Administratoren", icon: Users },
     { to: "/audit", label: "Audit-Log", icon: ScrollText },

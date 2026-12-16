@@ -3,7 +3,10 @@
   MSI für den EDGAR-Agenten (WiX Toolset v5).
   Gebaut in der CI (.github/workflows/ci.yml, Job "agent-msi").
 
-  Installation (Administrator):
+  Vom EDGAR-Server heruntergeladen enthält das MSI bereits Serveradresse und
+  Registrierungsschlüssel: msiexec /i edgar-agent-x64.msi /qn genügt.
+
+  Mit eigenen Angaben (haben Vorrang):
     msiexec /i edgar-agent-x64.msi BOOTSTRAP=<Base64 der bootstrap.json> ENROLLTOKEN=pt_... /qn
 
   BOOTSTRAP und ENROLLTOKEN sind "Hidden", stehen aber beim Schreiben in die Registry
@@ -41,6 +44,11 @@
 
     <Property Id="BOOTSTRAP" Hidden="yes" Secure="yes" />
     <Property Id="ENROLLTOKEN" Hidden="yes" Secure="yes" />
+    <!-- Platz für die eingebaute Registrierung: Der Server ersetzt die Punkte beim Download
+         (internal/server/agentpkg). Unverändert bedeutet: keine Registrierungsdaten. -->
+    <?define Dots100=....................................................................................................?>
+    <?define Dots1000=$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)$(var.Dots100)?>
+    <Property Id="EDGARPACKAGE" Hidden="yes" Value="EDGAR-PAKET:$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)$(var.Dots1000)" />
     <Property Id="NOKIOSK" Secure="yes" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="ARPCONTACT" Value="IT-Abteilung" />
@@ -95,6 +103,19 @@
             <PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)" />
           </RegistryValue>
           <RegistryValue Name="EnrollToken" Type="string" Value="[ENROLLTOKEN]">
+            <PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)" />
+          </RegistryValue>
+        </RegistryKey>
+      </Component>
+
+      <!-- Im Paket eingebaute Registrierung, falls keine als Parameter übergeben wurde. Der Agent
+           löscht "Package" nach der Registrierung; Schlüsselpfad ist deshalb ein eigener Wert. -->
+      <Component Id="EnrollPackage" Condition="NOT (BOOTSTRAP AND ENROLLTOKEN)" Bitness="always64">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\EDGAR\Agent">
+          <RegistryValue Name="Installed" Type="integer" Value="1" KeyPath="yes">
+            <PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)" />
+          </RegistryValue>
+          <RegistryValue Name="Package" Type="string" Value="[EDGARPACKAGE]">
             <PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)" />
           </RegistryValue>
         </RegistryKey>

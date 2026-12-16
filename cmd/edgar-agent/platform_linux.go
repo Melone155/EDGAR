@@ -5,7 +5,6 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -135,11 +134,6 @@ func deviceInfo() agentproto.DeviceInfo {
 	return d
 }
 
-type pendingData struct {
-	Bootstrap string `json:"bootstrap"` // Base64 der bootstrap.json (wie BOOTSTRAP beim MSI)
-	Token     string `json:"token"`
-}
-
 // pendingEnrollment liest die vorbereitete Registrierung. Die Datei muss
 // root gehören und darf für niemand anderen lesbar sein (Token!).
 func pendingEnrollment() (*config.Bootstrap, string, error) {
@@ -154,15 +148,7 @@ func pendingEnrollment() (*config.Bootstrap, string, error) {
 	if err != nil {
 		return nil, "", errNoPending
 	}
-	var p pendingData
-	if err := json.Unmarshal(b, &p); err != nil || strings.TrimSpace(p.Bootstrap) == "" || strings.TrimSpace(p.Token) == "" {
-		return nil, "", errNoPending
-	}
-	boot, err := decodeBootstrap(p.Bootstrap)
-	if err != nil {
-		return nil, "", err
-	}
-	return boot, strings.TrimSpace(p.Token), nil
+	return parsePending(b)
 }
 
 // clearPendingToken entfernt die Datei nach erfolgreicher Registrierung.

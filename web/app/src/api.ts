@@ -168,7 +168,6 @@ export interface LogEntry { seq: number; ts: string; stepId: string; kind: strin
 export interface ExecutionDetail { execution: Execution; logs: LogEntry[]; steps: Step[] }
 
 export const OPEN_STATES = ["pending", "delivered", "running"];
-export interface EnrollmentToken { id: string; description: string; createdBy: string; createdAt: string; expiresAt: string; maxUses: number; uses: number; revokedAt: string | null }
 
 export interface AgentRelease {
   id: string; version: string; os: string; arch: string; format: string; fileName: string; sha256: string; size: number; keyId: string;

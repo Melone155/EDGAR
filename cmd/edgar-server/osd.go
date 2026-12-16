@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Melone155/EDGAR/internal/server/agentpkg"
 	"github.com/Melone155/EDGAR/internal/server/audit"
 	"github.com/Melone155/EDGAR/internal/server/config"
 	"github.com/Melone155/EDGAR/internal/server/devices"
@@ -60,6 +61,10 @@ func runOSD(ctx context.Context, cfg *config.Config, log *slog.Logger, pool *pgx
 	if err != nil {
 		return err
 	}
+	pkgs, err := agentpkg.Scan(cfg.AgentPackagesDir)
+	if err != nil {
+		log.Warn("mitgelieferte Agent-Pakete nicht lesbar", "fehler", err)
+	}
 	boot, _ := json.Marshal(map[string]string{"serverUrl": cfg.AgentURL, "ca": ca.CertPEM})
 	rt := &osd.Runtime{S: svc, IP: ip, Base: fmt.Sprintf("http://%s:%d", ip, port), Log: log.With("bereich", "osd"),
 		Bootstrap: func(context.Context) (string, error) { return base64.StdEncoding.EncodeToString(boot), nil },
@@ -68,7 +73,12 @@ func runOSD(ctx context.Context, cfg *config.Config, log *slog.Logger, pool *pgx
 			if err != nil {
 				return "", err
 			}
-			if r == nil || r.Format != format {
+			if r == nil || r.Format != format { // keine freigegebene Version: mitgeliefertes Paket
+				for _, p := range pkgs {
+					if p.Kind == "agent" && p.OS == osName && p.Arch == "amd64" {
+						return p.Path(), nil
+					}
+				}
 				return "", fmt.Errorf("keine freigegebene Agent-Version (%s/%s) – unter Agent-Updates hochladen und für alle freigeben", osName, format)
 			}
 			return relSvc.Path(r), nil

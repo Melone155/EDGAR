@@ -49,7 +49,7 @@ Das Zugriffslog enthält **keine** Geheimnisse (keine Query-Strings, Header oder
 | monatlich | *Audit-Log → Integrität prüfen*, Export ablegen (Aufbewahrung nach Ihrer Vorgabe) | Audit-Log |
 | monatlich | Host-Updates (Betriebssystem, Docker), danach `docker compose ps` | Host |
 | vierteljährlich | Admin-Konten prüfen: wer braucht noch Zugang? Deaktivieren statt löschen | Administratoren |
-| vierteljährlich | Registrierungstokens: abgelaufene/unbenutzte widerrufen | Geräte → Registrierung |
+| vierteljährlich | Registrierungsschlüssel erneuern: bisherige Pakete sperren, neu verteilen | Geräte → Agent herunterladen |
 | halbjährlich | **Restore-Test** mit Protokoll | `docs/notfallhandbuch.md` Abschnitt 2 |
 | jährlich | Master-Key-Kopie im Tresor prüfen (lesbar, aktuell); Notfallhandbuch durchgehen | Tresor |
 

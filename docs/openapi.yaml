@@ -281,10 +281,15 @@ paths:
   /api/v1/agent-packages/{name}:
     get:
       tags: [Geräte]
-      summary: Installationspaket herunterladen (ohne Anmeldung)
-      security: []
+      summary: Installationspaket herunterladen (Agent-Pakete mit eingebauter Registrierung)
       parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: Paketdatei }, default: { $ref: "#/components/responses/Fehler" } }
+
+  /api/v1/agent-packages/rotate:
+    post:
+      tags: [Geräte]
+      summary: Bisher heruntergeladene Pakete und offene Registrierungstokens sperren
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
 
   /api/v1/agent-releases:
     get:

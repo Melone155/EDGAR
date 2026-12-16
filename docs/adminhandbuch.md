@@ -29,14 +29,16 @@ Einzelthemen stehen in den Modulhandbüchern:
 - Es gibt nur die Rolle Administrator: Jeder Admin darf alles. Die Zahl der Konten deshalb klein halten.
 
 ## 3. Geräte aufnehmen
-1. *Geräte → Registrierung*:
-   - Bootstrap-Datei herunterladen
-   - Registrierungstoken erzeugen (Gültigkeit und Anzahl der Geräte begrenzen, z. B. 7 Tage / 50 Geräte für eine Abteilung)
-2. **Am einfachsten:** Nach dem Erzeugen des Tokens zeigt die Seite fertige Skripte für Windows (`edgar-install.ps1`) und Debian/Ubuntu (`edgar-install.sh`). Sie laden den Agenten vom Server, prüfen die SHA-256-Summe, installieren und registrieren ihn. Auf bereits registrierten Geräten aktualisieren sie nur den Agenten. Die Pakete lassen sich dort auch einzeln herunterladen. Die Skripte enthalten das Token: nach Gebrauch löschen.
-3. **Windows von Hand:** MSI per GPO/Softwareverteilung oder von Hand. Den Befehl mit `BOOTSTRAP` und `ENROLLTOKEN` zeigt die Seite an. Das Token wird nach der Registrierung vom Gerät gelöscht.
-4. **Debian/Ubuntu von Hand:** .deb und `enroll.json`, siehe `linux-agent.md`. Ohne Agent: *Agentlose Geräte*, siehe `agentlos-ssh.md`.
-5. Das Gerät erscheint nach wenigen Sekunden in der Geräteliste, mit Inventar nach dem ersten Bericht.
-6. Tokens, die nicht mehr gebraucht werden, widerrufen.
+1. *Geräte → Agent herunterladen*: MSI (Windows) oder .deb (Debian/Ubuntu) herunterladen. Der Server baut seine Adresse und einen Registrierungsschlüssel ein; weitere Angaben sind nicht nötig.
+2. Installieren, beliebig oft und auf beliebig vielen Geräten:
+   - **Windows:** Doppelklick oder `msiexec /i edgar-agent-<version>-x64.msi /qn /norestart` (GPO, Softwareverteilung, eigenes PXE).
+   - **Debian/Ubuntu:** `apt install -y ./edgar-agent_<version>_amd64.deb`
+   - **OS-Deployment von EDGAR:** installiert den Agenten automatisch, siehe `osd-handbuch.md`. Ohne Agent: *Agentlose Geräte*, siehe `agentlos-ssh.md`.
+3. Das Gerät erscheint nach wenigen Sekunden in der Geräteliste, mit Inventar nach dem ersten Bericht.
+
+**Referenz-Image klonen:** Den Agenten nicht im Image registrieren, sondern erst auf dem fertigen Gerät installieren. Sonst teilen sich alle Klone eine Identität.
+
+**Die Pakete sind vertraulich:** Der Schlüssel läuft nicht ab. Wer ein Paket hat, kann damit Geräte anmelden. Ist eines in fremde Hände geraten oder wurde ein Gerät gesperrt, *Bisherige Pakete sperren* wählen und die Pakete neu herunterladen. Registrierte Geräte bleiben verbunden. Wird das MSI nachträglich signiert, macht der Einbau beim Download die Signatur ungültig.
 
 **Gerät sperren** (verloren, ausgemustert, verdächtig): *Geräte* → Gerät → *Sperren*. Das Gerät wird sofort getrennt. Hinterlegte BitLocker-Schlüssel bleiben abrufbar.
 
@@ -69,6 +71,6 @@ Einzelthemen stehen in den Modulhandbüchern:
 ## 7. Gute Praxis
 - Persönliche Konten, keine geteilten Konten.
 - Aufgaben vor der Freigabe testen, Freigaben klein halten.
-- Registrierungstokens kurz befristen.
+- Agent-Pakete nicht öffentlich ablegen; nach einem Verlust *Bisherige Pakete sperren*.
 - BitLocker-Schlüssel nach jeder Herausgabe rotieren.
 - Wöchentlich Dashboard und Audit-Log ansehen (Betriebshandbuch, Abschnitt 4).

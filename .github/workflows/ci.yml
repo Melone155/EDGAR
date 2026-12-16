@@ -241,7 +241,7 @@ jobs:
             dist/edgar-kiosk.exe
             dist/edgar-release.exe
             dist/*.msi
-      - name: MSI probeweise installieren und entfernen (ohne und mit Registrierungsdaten)
+      - name: MSI probeweise installieren und entfernen (ohne, mit übergebener und mit eingebauter Registrierung)
         shell: pwsh
         run: |
           $msi = (Get-ChildItem dist/*.msi).FullName
@@ -251,6 +251,11 @@ jobs:
           $ca = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(1)).ExportCertificatePem()
           $boot = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@{ serverUrl = 'https://127.0.0.1:1'; ca = $ca } | ConvertTo-Json -Compress)))
 
+          # Registrierung einbauen, wie es der Server beim Download macht
+          $env:EDGAR_TEST_MSI = $msi; $env:EDGAR_TEST_MSI_OUT = "$env:RUNNER_TEMP\personalisiert.msi"; $env:EDGAR_TEST_BOOTSTRAP = $boot
+          go test -count=1 -run TestRealMSI -v ./internal/server/agentpkg
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
           function Stop-WithError($text) {
             $log = "$env:ProgramData\EDGAR\Agent\logs\agent.log"
             if (Test-Path $log) { Get-Content $log -Tail 20 }
@@ -259,18 +264,29 @@ jobs:
             Write-Host "::error::$text $hint"
             exit 1
           }
-          foreach ($props in '', "BOOTSTRAP=$boot ENROLLTOKEN=pt_ci") {
-            $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v install.log $props" -Wait -PassThru
+          $log = "$env:ProgramData\EDGAR\Agent\logs\agent.log"
+          foreach ($case in @(
+              @{ msi = $msi; props = '' },
+              @{ msi = $msi; props = "BOOTSTRAP=$boot ENROLLTOKEN=pt_ci" },
+              @{ msi = $env:EDGAR_TEST_MSI_OUT; props = '' })) {
+            Remove-Item "$env:ProgramData\EDGAR" -Recurse -Force -ErrorAction SilentlyContinue
+            $p = Start-Process msiexec.exe -ArgumentList "/i `"$($case.msi)`" /qn /norestart /l*v install.log $($case.props)" -Wait -PassThru
             if ($p.ExitCode -ne 0) { Stop-WithError "Installation: $($p.ExitCode)" }
-            Start-Sleep 5
+            Start-Sleep 25
             if ((Get-Service EdgarAgent).Status -ne 'Running') { Stop-WithError 'Dienst läuft nicht' }
             & "$env:ProgramFiles\EDGAR\Agent\edgar-agent.exe" version
-            if ($props) {
-              # Token darf nur für SYSTEM und Administratoren lesbar sein
-              $sddl = (Get-Acl 'HKLM:\SOFTWARE\EDGAR\Agent').Sddl; $sddl
-              if ($sddl -notmatch 'D:P' -or $sddl -match ';;;(BU|WD|AU|AC)\)') { Stop-WithError "Rechte am Registrierungsschlüssel: $sddl" }
-            }
-            $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart /l*v install.log" -Wait -PassThru
+            # Schlüssel dürfen nur SYSTEM und Administratoren lesen: Registry und aufbewahrte MSI-Kopie
+            $sddl = (Get-Acl 'HKLM:\SOFTWARE\EDGAR\Agent').Sddl; $sddl
+            if ($sddl -notmatch 'D:P' -or $sddl -match ';;;(BU|WD|AU|AC)\)') { Stop-WithError "Rechte am Registrierungsschlüssel: $sddl" }
+            $cached = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData\S-1-5-18\Products\*\InstallProperties' |
+              Get-ItemProperty | Where-Object DisplayName -eq 'EDGAR Agent' | ForEach-Object LocalPackage
+            $sddl = (Get-Acl $cached).Sddl; "$cached $sddl"
+            if ($sddl -match ';;;(BU|WD|AU|AC)\)') { Stop-WithError "Rechte der MSI-Kopie: $sddl" }
+            # Mit Registrierungsdaten muss der Agent die Registrierung versuchen (Server ist absichtlich nicht erreichbar)
+            $tries = Select-String -Path $log -Pattern 'automatische Registrierung fehlgeschlagen' -Quiet
+            $expect = [bool]($case.props -or $case.msi -ne $msi)
+            if ([bool]$tries -ne $expect) { Stop-WithError "Registrierungsversuch: $tries, erwartet $expect" }
+            $p = Start-Process msiexec.exe -ArgumentList "/x `"$($case.msi)`" /qn /norestart /l*v install.log" -Wait -PassThru
             if ($p.ExitCode -ne 0) { Stop-WithError "Deinstallation: $($p.ExitCode)" }
             if (Get-Service EdgarAgent -ErrorAction SilentlyContinue) { Stop-WithError 'Dienst noch vorhanden' }
           }
