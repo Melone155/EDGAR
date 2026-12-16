@@ -1,0 +1,11 @@
+# Alles ausschließen, nur Benötigtes freigeben (keine Secrets im Build-Kontext)
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!web
+!deploy/docker
+**/node_modules
+web/app/dist/*
+!web/app/dist/.gitkeep

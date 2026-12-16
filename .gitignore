@@ -1,0 +1,37 @@
+# Geheimnisse und Schlüssel
+.env
+.env.*
+!.env.example
+/secrets/
+/oidc/
+*.pfx
+*.p12
+*.key
+*.pem
+
+# Daten, Medien und Sicherungen
+/backup/
+/osd-media/
+/docker-compose.override.yml
+
+# Build-Ausgaben
+bin/
+dist/
+!web/app/dist/
+web/app/dist/*
+!web/app/dist/.gitkeep
+*.exe
+*.msi
+*.deb
+*.tsbuildinfo
+*.test
+*.out
+
+# Node-Abhängigkeiten
+node_modules/
+
+# Editor/OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

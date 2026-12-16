@@ -1,0 +1,14 @@
+#!/bin/sh
+# EDGAR Agent: nach Installation oder Update
+set -e
+if [ "$1" = "configure" ]; then
+    install -d -m 0700 -o root -g root /var/lib/edgar-agent
+    install -d -m 0700 -o root -g root /etc/edgar-agent
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+        systemctl enable edgar-agent.service >/dev/null 2>&1 || true
+        # Update: neu starten; Erstinstallation: starten (wartet ggf. auf die Registrierung)
+        systemctl restart edgar-agent.service || true
+    fi
+fi
+exit 0

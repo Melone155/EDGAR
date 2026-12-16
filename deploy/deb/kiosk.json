@@ -1,0 +1,15 @@
+{
+  "package": "edgar-kiosk",
+  "maintainer": "EDGAR Maintainers <Melone155@users.noreply.github.com>",
+  "description": "Software-Kiosk von EDGAR\nMitarbeiter installieren freigegebene Software selbst, ohne\nAdministratorrechte. Startet bei der Anmeldung im Infobereich.",
+  "section": "admin",
+  "priority": "optional",
+  "depends": "edgar-agent, libgtk-3-0 | libgtk-3-0t64, libwebkit2gtk-4.1-0",
+  "recommends": "gnome-shell-extension-appindicator | gnome-shell-extension-ubuntu-appindicators",
+  "files": [
+    {"src": "${BIN}", "dst": "/usr/bin/edgar-kiosk", "mode": "0755"},
+    {"src": "kiosk/edgar-kiosk.desktop", "dst": "/usr/share/applications/edgar-kiosk.desktop", "mode": "0644"},
+    {"src": "kiosk/edgar-kiosk-autostart.desktop", "dst": "/etc/xdg/autostart/edgar-kiosk.desktop", "mode": "0644"}
+  ],
+  "conffiles": ["/etc/xdg/autostart/edgar-kiosk.desktop"]
+}

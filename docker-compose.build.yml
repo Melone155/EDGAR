@@ -1,0 +1,12 @@
+# Baut die Images aus dem Quellcode, statt sie von ghcr.io zu laden:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+
+services:
+  api:
+    build: { context: ., dockerfile: deploy/docker/Dockerfile.server }
+  backup:
+    build: { context: ., dockerfile: deploy/docker/Dockerfile.backup }
+  update-cache:
+    build: { context: ., dockerfile: deploy/docker/Dockerfile.update-cache }
+  apt-cache:
+    build: { context: ., dockerfile: deploy/docker/Dockerfile.apt-cache }

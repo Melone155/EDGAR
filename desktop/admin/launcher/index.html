@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EDGAR Admin – Server wählen</title>
+  <link rel="stylesheet" href="/__client/style.css">
+</head>
+<body class="center">
+  <main class="card wide">
+    <div class="brand"><span class="logo">E</span> EDGAR Admin</div>
+    <h1>Server wählen</h1>
+    <p class="muted">Der Client zeigt die Verwaltungsoberfläche des gewählten Servers. Ihre Anmeldung wird im Schlüsselbund des Betriebssystems gespeichert.</p>
+    <div id="error" class="error" role="alert" hidden></div>
+    <ul id="profiles" class="profiles"></ul>
+    <p id="empty" class="muted" hidden>Noch kein Server eingetragen.</p>
+
+    <form id="form" class="form" autocomplete="off">
+      <h2 id="form-title">Server hinzufügen</h2>
+      <input type="hidden" name="id">
+      <label class="field"><span>Adresse</span><input name="url" required placeholder="https://edgar.example.com"></label>
+      <label class="field"><span>Name <span class="muted">(optional)</span></span><input name="name" maxlength="100" placeholder="z. B. Produktion"></label>
+      <div class="row">
+        <button type="submit" class="primary">Speichern</button>
+        <button type="button" id="cancel" hidden>Abbrechen</button>
+      </div>
+    </form>
+    <p class="muted small" id="version"></p>
+  </main>
+  <script src="/__client/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'">
+  <title>Software-Kiosk</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge" id="brandBadge">IT</span>
+      <img class="brand-logo" id="brandLogo" alt="" hidden>
+      <div>
+        <h1 id="brandTitle">Software-Kiosk</h1>
+        <p class="device" id="deviceName"></p>
+      </div>
+    </div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="search" type="search" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="actions">
+      <button class="icon-btn" id="refreshBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>
+      </button>
+      <button class="lang-btn" id="langBtn" type="button">EN</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" role="status" hidden></div>
+
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+
+  <main>
+    <section class="grid" id="grid" aria-live="polite"></section>
+    <p class="empty" id="empty" hidden></p>
+  </main>
+  <p class="support" id="support" hidden></p>
+
+  <dialog class="pin-dialog" id="pinDialog" aria-labelledby="pinTitle">
+    <form id="pinForm" method="dialog" novalidate>
+      <h2 id="pinTitle"></h2>
+      <p id="pinText"></p>
+      <label><span id="pinLabel1"></span><input id="pin1" type="password" inputmode="numeric" autocomplete="off" maxlength="20" required></label>
+      <label><span id="pinLabel2"></span><input id="pin2" type="password" inputmode="numeric" autocomplete="off" maxlength="20" required></label>
+      <p class="error-box" id="pinError" role="alert" hidden></p>
+      <div class="pin-actions">
+        <button class="btn secondary" id="pinCancel" type="button"></button>
+        <button class="btn" id="pinOk" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script></body>
+</html>

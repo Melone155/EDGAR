@@ -1,0 +1,44 @@
+# Update-Cache für Windows-Update-Downloads (lancache-Prinzip).
+# Das interne DNS zeigt die Download-Domains (siehe README) auf diesen
+# Server; nginx holt die Datei einmal bei Microsoft und liefert sie danach
+# aus dem Cache. Nur HTTP-Downloads werden gecacht – Metadaten laufen
+# weiter verschlüsselt direkt zu Microsoft, die Signaturprüfung der
+# Update-Dateien durch Windows bleibt unverändert.
+
+log_format cache '$time_iso8601 $remote_addr $host "$request_method $uri" $status $body_bytes_sent cache=$upstream_cache_status';
+
+proxy_cache_path /cache levels=2:2 keys_zone=wu:200m max_size=${CACHE_MAX_SIZE} inactive=120d use_temp_path=off;
+
+server {
+    listen 80 default_server;
+    server_name _;
+    access_log /var/log/nginx/cache.log cache;
+
+    # Echte Adressen der Microsoft-Server über öffentliches DNS (das interne zeigt ja hierher)
+    resolver ${UPSTREAM_DNS} valid=300s ipv6=off;
+    resolver_timeout 10s;
+
+    location = /cache-health { access_log off; return 200 "ok\n"; }
+
+    location / {
+        # Nur die Download-Domains von Windows Update / Delivery Optimization
+        if ($host !~* "(^|\.)(windowsupdate\.com|download\.windowsupdate\.com|delivery\.mp\.microsoft\.com|update\.microsoft\.com)$") { return 403; }
+
+        # Windows lädt in Teilstücken (Range) -> Cache in 1-MB-Scheiben
+        slice 1m;
+        proxy_cache wu;
+        proxy_cache_key $host$uri$slice_range;
+        proxy_set_header Range $slice_range;
+        proxy_set_header Host $host;
+        proxy_http_version 1.1;
+        proxy_cache_valid 200 206 120d;
+        proxy_cache_valid any 1m;
+        proxy_cache_lock on;
+        proxy_cache_lock_timeout 60s;
+        proxy_cache_use_stale error timeout updating;
+        proxy_ignore_headers Cache-Control Expires Set-Cookie;
+        proxy_read_timeout 300s;
+        add_header X-Cache-Status $upstream_cache_status always;
+        proxy_pass http://$host$request_uri;
+    }
+}

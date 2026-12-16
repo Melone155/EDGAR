@@ -1,0 +1,325 @@
+# Prüf-Pipeline (GitHub Actions). Für GitLab/Gitea lassen sich die Schritte
+# 1:1 übertragen; lokal entspricht das scripts/check.ps1.
+#
+# Hinweis: Für höhere Lieferketten-Sicherheit die Actions später auf
+# Commit-SHAs statt Versions-Tags festlegen.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: edgar_test
+          POSTGRES_PASSWORD: edgar_test
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U edgar_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      EDGAR_TEST_DB_URL: postgres://edgar_test:edgar_test@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Weboberfläche bauen (Typprüfung + Bundle)
+        run: npm ci --prefix web/app && npm run build --prefix web/app
+      - name: Formatierung
+        run: test -z "$(gofmt -l cmd internal web tools)"
+      - name: go vet
+        run: go vet ./...
+      - name: Tests
+        run: go test -race -count=1 ./...
+      - name: Schwachstellen in Abhängigkeiten (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: JavaScript-Syntax
+        run: node --check tests/ui/smoke.mjs
+
+  smoke-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: UI-Gesamttest (Server + Agent + Oberfläche in jsdom)
+        shell: pwsh
+        run: |
+          npm ci --prefix web/app
+          npm run build --prefix web/app
+          npm ci --prefix tests/ui
+          $env:EDGAR_SMOKE = '1'
+          go test -count=1 -v -timeout 15m ./internal/smoke
+
+  # Linux-Agent (Debian/Ubuntu): echter Gesamttest als root (apt, .deb, systemd,
+  # Kiosk über Unix-Socket), Pakete bauen, mit dpkg prüfen und installieren.
+  linux-agent:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: edgar_test
+          POSTGRES_PASSWORD: edgar_test
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U edgar_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      EDGAR_TEST_DB_URL: postgres://edgar_test:edgar_test@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Gesamttest als root (Inventar, Aufgaben, Kiosk)
+        run: |
+          go test -c -o /tmp/agentapi.test ./internal/server/agentapi
+          sudo -E env "PATH=$PATH" EDGAR_LINUX_E2E=1 /tmp/agentapi.test -test.run 'TestLinux' -test.v -test.timeout 20m
+      - name: Pakete bauen (amd64, arm64)
+        run: |
+          V="0.1.${GITHUB_RUN_NUMBER}"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then V="${BASH_REMATCH[1]}"; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          for A in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$A go build -trimpath -ldflags "-s -w -X github.com/Melone155/EDGAR/internal/version.Version=$V -X github.com/Melone155/EDGAR/internal/agent/update.TrustedKeys=${{ vars.AGENT_UPDATE_PUBLIC_KEYS }}" -o dist/edgar-agent-linux-$A ./cmd/edgar-agent
+            (cd desktop && CGO_ENABLED=0 GOOS=linux GOARCH=$A go build -trimpath -tags purego,gtk3 -ldflags "-s -w -X main.version=$V" -o ../dist/edgar-kiosk-linux-$A ./kiosk)
+            go run ./tools/mkdeb -spec deploy/deb/agent.json -version "$V" -arch $A -var BIN=dist/edgar-agent-linux-$A -out dist/
+            go run ./tools/mkdeb -spec deploy/deb/kiosk.json -version "$V" -arch $A -var BIN=dist/edgar-kiosk-linux-$A -out dist/
+          done
+          ls -la dist/*.deb
+      - name: Pakete mit dpkg prüfen und Agent-Paket installieren
+        run: |
+          for f in dist/*.deb; do dpkg-deb --info "$f" >/dev/null && dpkg-deb --contents "$f"; done
+          sudo apt-get install -y "./dist/edgar-agent_${VERSION}_amd64.deb"
+          systemctl cat edgar-agent.service
+          test -d /var/lib/edgar-agent && test "$(stat -c %a /var/lib/edgar-agent)" = 700
+          edgar-agent version
+          sleep 3; systemctl is-enabled edgar-agent.service
+          # nicht registriert: Dienst läuft und wartet (kein Neustart-Kreislauf)
+          systemctl is-active edgar-agent.service
+          sudo journalctl -u edgar-agent --no-pager | tail -n 5
+          sudo apt-get purge -y edgar-agent
+          test ! -e /usr/bin/edgar-agent && test ! -d /var/lib/edgar-agent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-linux
+          path: dist/*.deb
+
+  # Admin-Client (Wails): Tests, Build für Windows und macOS (macOS über purego,
+  # ohne C-Compiler). Signatur wie beim Agenten optional über CODESIGN_PFX_B64.
+  admin-client:
+    needs: test
+    runs-on: windows-latest
+    env:
+      HAS_SIGNING: ${{ secrets.CODESIGN_PFX_B64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+      - name: vet und Tests
+        working-directory: desktop
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+      - name: Bauen
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -match '^v(\d+\.\d+\.\d+)$') { $Matches[1] } else { "0.1.$env:GITHUB_RUN_NUMBER" }
+          ./scripts/build-admin.ps1 -Version $v
+      - name: Windows-Programm signieren (optional)
+        if: env.HAS_SIGNING == 'true'
+        env:
+          CODESIGN_PFX_B64: ${{ secrets.CODESIGN_PFX_B64 }}
+          CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
+        shell: pwsh
+        run: ./scripts/sign-artifacts.ps1 -Files dist/admin-client/edgar-admin-windows-x64.exe -PfxBase64 $env:CODESIGN_PFX_B64 -PfxPassword $env:CODESIGN_PFX_PASSWORD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admin-client
+          path: dist/admin-client/*
+
+  # Agent für Windows bauen und als MSI verpacken (WiX v5, Lizenz MS-RL).
+  # Optional signieren: Ist das Secret CODESIGN_PFX_B64 (Base64 einer PFX-Datei)
+  # mit CODESIGN_PFX_PASSWORD gesetzt, werden EXE und MSI signiert.
+  # Ohne Secret entstehen unsignierte Dateien, die lokal mit
+  # scripts/sign-artifacts.ps1 signiert werden können.
+  agent-msi:
+    needs: test
+    runs-on: windows-latest
+    env:
+      WIX_VERSION: "5.0.2"
+      HAS_SIGNING: ${{ secrets.CODESIGN_PFX_B64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Version bestimmen
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -match '^v(\d+\.\d+\.\d+)$') { $Matches[1] } else { "0.1.$env:GITHUB_RUN_NUMBER" }
+          "AGENT_VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Agent bauen
+        shell: pwsh
+        env:
+          UPDATE_KEYS: ${{ vars.AGENT_UPDATE_PUBLIC_KEYS }}
+        run: |
+          $env:CGO_ENABLED = '0'
+          # Öffentlicher Update-Schlüssel (Repository-Variable, kein Geheimnis). Ohne ihn
+          # installiert der Agent keine Selbstupdates.
+          if (-not $env:UPDATE_KEYS) { Write-Warning 'AGENT_UPDATE_PUBLIC_KEYS nicht gesetzt: Agent ohne Selbstupdate' }
+          go build -trimpath -ldflags "-s -w -X github.com/Melone155/EDGAR/internal/version.Version=$env:AGENT_VERSION -X github.com/Melone155/EDGAR/internal/version.Commit=$($env:GITHUB_SHA.Substring(0,8)) -X github.com/Melone155/EDGAR/internal/agent/update.TrustedKeys=$env:UPDATE_KEYS" -o dist/edgar-agent.exe ./cmd/edgar-agent
+          go build -trimpath -ldflags "-s -w" -o dist/edgar-release.exe ./cmd/edgar-release
+          # Software-Kiosk (Benutzerkontext), wird mit ins MSI gepackt
+          Push-Location desktop
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$env:AGENT_VERSION" -o ../dist/edgar-kiosk.exe ./kiosk
+          Pop-Location
+      - name: EXE signieren (optional)
+        if: env.HAS_SIGNING == 'true'
+        env:
+          CODESIGN_PFX_B64: ${{ secrets.CODESIGN_PFX_B64 }}
+          CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
+        shell: pwsh
+        run: ./scripts/sign-artifacts.ps1 -Files dist/edgar-agent.exe,dist/edgar-kiosk.exe -PfxBase64 $env:CODESIGN_PFX_B64 -PfxPassword $env:CODESIGN_PFX_PASSWORD
+      - name: WiX installieren
+        run: |
+          dotnet tool install --global wix --version ${{ env.WIX_VERSION }}
+          wix extension add -g WixToolset.Util.wixext/${{ env.WIX_VERSION }}
+      - name: MSI bauen
+        shell: pwsh
+        run: |
+          wix build deploy/msi/agent.wxs -arch x64 -ext WixToolset.Util.wixext `
+            -d Version=$env:AGENT_VERSION -d AgentExe=dist/edgar-agent.exe -d KioskExe=dist/edgar-kiosk.exe `
+            -o "dist/edgar-agent-$env:AGENT_VERSION-x64.msi"
+      - name: MSI signieren (optional)
+        if: env.HAS_SIGNING == 'true'
+        env:
+          CODESIGN_PFX_B64: ${{ secrets.CODESIGN_PFX_B64 }}
+          CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
+        shell: pwsh
+        run: ./scripts/sign-artifacts.ps1 -Files (Get-ChildItem dist/*.msi).FullName -PfxBase64 $env:CODESIGN_PFX_B64 -PfxPassword $env:CODESIGN_PFX_PASSWORD
+      - name: MSI-Inhalt prüfen (Dienst und Dateien vorhanden)
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem dist/*.msi).FullName
+          $inst = New-Object -ComObject WindowsInstaller.Installer
+          $db = $inst.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $inst, @($msi, 0))
+          foreach ($table in 'ServiceInstall','File','Registry','Shortcut') {
+            $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @("SELECT * FROM ``$table``"))
+            $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+            $n = 0; while ($view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)) { $n++ }
+            "$table : $n Einträge"; if ($n -eq 0) { throw "Tabelle $table leer" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-windows
+          path: |
+            dist/edgar-agent.exe
+            dist/edgar-kiosk.exe
+            dist/edgar-release.exe
+            dist/*.msi
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: SBOM (CycloneDX) für das Server-Programm
+        run: |
+          go run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@latest \
+            app -json -licenses -output sbom-edgar-server.cdx.json -main cmd/edgar-server .
+      - name: Compose-Datei und Update-Cache-Konfiguration prüfen
+        run: |
+          mkdir -p secrets && echo test > secrets/db_password && echo test > secrets/master_key && cp .env.example .env
+          docker compose --profile '*' config -q
+          docker compose -f docker-compose.yml -f docker-compose.build.yml --profile '*' config -q
+          docker run --rm -v "$PWD/deploy/docker/backup/backup.sh:/backup.sh:ro" koalaman/shellcheck:stable -s sh -S warning /backup.sh
+          docker build -f deploy/docker/Dockerfile.update-cache -t edgar-update-cache:ci .
+          docker run --rm -e UPSTREAM_DNS=1.1.1.1 -e CACHE_MAX_SIZE=1g -e 'NGINX_ENVSUBST_FILTER=^(UPSTREAM_DNS|CACHE_MAX_SIZE)$' edgar-update-cache:ci nginx -t
+      - name: Container-Image bauen
+        run: |
+          docker build -f deploy/docker/Dockerfile.server \
+            --build-arg VERSION=0.0.0-ci --build-arg COMMIT=${GITHUB_SHA::8} \
+            -t edgar-server:ci .
+      - name: Container-Scan (Trivy) – bricht bei HIGH/CRITICAL ab
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: edgar-server:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+      - name: SBOM (CycloneDX) für das Container-Image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: edgar-server:ci
+          format: cyclonedx
+          output: sbom-edgar-server-image.cdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom-*.cdx.json
+
+  # Fertige Images nach ghcr.io veröffentlichen, nur nach bestandenen Prüfungen:
+  #   Push auf main -> :edge      Tag vX.Y.Z -> :X.Y.Z, :X.Y und :latest
+  publish:
+    needs: [test, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        image: [server, backup, update-cache, apt-cache]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/edgar-${{ matrix.image }}
+          tags: |
+            type=edge,branch=main
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.${{ matrix.image }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

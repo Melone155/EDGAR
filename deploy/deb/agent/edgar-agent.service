@@ -1,0 +1,17 @@
+[Unit]
+Description=EDGAR Agent (Verwaltung, Inventar, Softwareverteilung)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/edgar-agent daemon
+Restart=always
+RestartSec=30
+# Selbstupdate läuft in einer eigenen Unit (systemd-run); hier nur den Agenten beenden
+KillMode=process
+TimeoutStopSec=60
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

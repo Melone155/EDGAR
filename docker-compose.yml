@@ -1,0 +1,175 @@
+# EDGAR – Server-Stack
+#
+# Lädt fertige Images von ghcr.io. Auf dem Server genügen diese Datei, .env
+# und der Ordner secrets/. Erstinstallation siehe docs/installation.md.
+# Geheimnisse liegen als Dateien in ./secrets (nicht ins Git!).
+
+name: edgar
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: edgar
+      POSTGRES_USER: edgar
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # nur auf dem Host selbst erreichbar (OSD-Dienst läuft im Host-Netz)
+    ports:
+      - "127.0.0.1:${EDGAR_DB_LOCAL_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edgar -d edgar"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [intern]
+
+  api:
+    image: ghcr.io/melone155/edgar-server:${EDGAR_VERSION:-latest}
+    restart: unless-stopped
+    command: ["serve", "--role=api"]
+    env_file: .env
+    environment:
+      EDGAR_DB_URL: postgres://edgar@postgres:5432/edgar?sslmode=disable
+      EDGAR_DB_PASSWORD_FILE: /run/secrets/db_password
+      EDGAR_MASTER_KEY_FILE: /run/secrets/master_key
+    secrets: [db_password, master_key]
+    volumes:
+      # optional: SSO-Konfiguration und Client-Secrets (siehe deploy/oidc.example.json)
+      - ./oidc:/etc/edgar/oidc:ro
+      # Agent-Versionen (später auch Paket-Repository)
+      - edgardata:/var/lib/edgar
+      # OS-Deployment: Medien (WinPE, Linux-Netboot, Windows-Images, Treiber), nur lesend
+      - ${EDGAR_OSD_MEDIA_DIR:-./osd-media}:/var/lib/edgar/osd/media:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports:
+      # Weboberfläche/API -> Ihr Reverse Proxy leitet edgar.example.com hierher.
+      - "${EDGAR_HTTP_PORT:-8080}:8080"
+      # Agent-Port (TLS mit Gerätezertifikaten). NICHT am Reverse Proxy
+      # terminieren: direkt freigeben oder per TLS-Passthrough durchreichen.
+      - "${EDGAR_AGENT_PORT:-8443}:8443"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks: [intern]
+
+  worker:
+    image: ghcr.io/melone155/edgar-server:${EDGAR_VERSION:-latest}
+    restart: unless-stopped
+    command: ["serve", "--role=worker"]
+    env_file: .env
+    environment:
+      EDGAR_DB_URL: postgres://edgar@postgres:5432/edgar?sslmode=disable
+      EDGAR_DB_PASSWORD_FILE: /run/secrets/db_password
+      EDGAR_MASTER_KEY_FILE: /run/secrets/master_key
+    secrets: [db_password, master_key]
+    depends_on:
+      postgres: { condition: service_healthy }
+      api: { condition: service_started }   # api migriert zuerst
+    healthcheck:
+      disable: true                        # Worker hat keinen HTTP-Port
+    volumes:
+      # Repository-Dateien für Aufträge auf agentlosen Linux-Geräten (SSH)
+      - edgardata:/var/lib/edgar:ro
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks: [intern]
+
+  backup:
+    image: ghcr.io/melone155/edgar-backup:${EDGAR_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+      EDGAR_BACKUP_TIME: ${EDGAR_BACKUP_TIME:-01:30}
+      EDGAR_BACKUP_KEEP_DAYS: ${EDGAR_BACKUP_KEEP_DAYS:-7}
+    secrets: [db_password]
+    volumes:
+      - ./backup:/backup
+      - edgardata:/data:ro          # Repository-Dateien und Agent-Pakete spiegeln
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [intern]
+
+  # Update-Cache für Windows-Update-Downloads. Aktiv, sobald
+  # das interne DNS die Download-Domains auf diesen Server zeigt (docs/installation.md).
+  update-cache:
+    image: ghcr.io/melone155/edgar-update-cache:${EDGAR_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      UPSTREAM_DNS: ${EDGAR_CACHE_UPSTREAM_DNS:-1.1.1.1 9.9.9.9}
+      CACHE_MAX_SIZE: ${EDGAR_CACHE_MAX_SIZE:-200g}
+      NGINX_ENVSUBST_FILTER: "^(UPSTREAM_DNS|CACHE_MAX_SIZE)$$"
+    volumes:
+      - updatecache:/cache
+      - updatecachelog:/var/log/nginx
+    ports:
+      - "${EDGAR_CACHE_PORT:-80}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/cache-health"]
+      interval: 30s
+      timeout: 5s
+    networks: [intern]
+
+  # optional: apt-Cache für Linux-Geräte -> "docker compose --profile apt-cache up -d"
+  apt-cache:
+    profiles: ["apt-cache"]
+    image: ghcr.io/melone155/edgar-apt-cache:${EDGAR_VERSION:-latest}
+    restart: unless-stopped
+    volumes:
+      - aptcache:/var/cache/apt-cacher-ng
+    ports:
+      - "${EDGAR_APT_CACHE_PORT:-3142}:3142"
+    networks: [intern]
+
+  # OS-Deployment -> "docker compose --profile osd up -d"
+  # DHCP-Proxy (UDP 67/4011), TFTP (UDP 69), HTTP-Boot (TCP 8090). Läuft im
+  # Host-Netz und darf nur im PXE-VLAN stehen (docs/installation.md, Abschnitt 8).
+  osd:
+    profiles: ["osd"]
+    image: ghcr.io/melone155/edgar-server:${EDGAR_VERSION:-latest}
+    restart: unless-stopped
+    command: ["serve", "--role=osd"]
+    env_file: .env
+    environment:
+      EDGAR_DB_URL: postgres://edgar@127.0.0.1:${EDGAR_DB_LOCAL_PORT:-5432}/edgar?sslmode=disable
+      EDGAR_DB_PASSWORD_FILE: /run/secrets/db_password
+      EDGAR_MASTER_KEY_FILE: /run/secrets/master_key
+      EDGAR_OSD_IP: ${EDGAR_OSD_IP:-}   # Pflicht für dieses Profil: IP des Hosts im PXE-VLAN
+      EDGAR_OSD_HTTP_PORT: ${EDGAR_OSD_HTTP_PORT:-8090}
+      EDGAR_OSD_PROXYDHCP: ${EDGAR_OSD_PROXYDHCP:-on}
+    secrets: [db_password, master_key]
+    volumes:
+      - edgardata:/var/lib/edgar:ro
+      - ${EDGAR_OSD_MEDIA_DIR:-./osd-media}:/var/lib/edgar/osd/media:ro
+    network_mode: host
+    # Ports unter 1024 (67, 69): root ohne weitere Rechte, Dateisystem nur lesbar
+    user: "0:0"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    depends_on:
+      postgres: { condition: service_healthy }
+      api: { condition: service_started }
+
+secrets:
+  db_password:
+    file: ./secrets/db_password
+  master_key:
+    file: ./secrets/master_key
+
+volumes:
+  pgdata:
+  edgardata:
+  updatecache:
+  updatecachelog:
+  aptcache:
+
+networks:
+  intern:

@@ -1,0 +1,124 @@
+:root {
+  --accent: #0b6e4f;
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --text: #1d2330;
+  --muted: #5d6676;
+  --border: #e1e4ea;
+  --ok: #1f8a4c;
+  --err: #b42318;
+  --err-soft: #fdecea;
+  --radius: 12px;
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Ubuntu", "Cantarell", sans-serif;
+  font-size: 14px;
+  color: var(--text);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c;
+    --surface: #1d2129;
+    --text: #e8eaee;
+    --muted: #9aa3b2;
+    --border: #2c323d;
+    --err-soft: #3a1d1b;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); min-height: 100vh; user-select: none; -webkit-user-select: none; }
+
+/* Kopfzeile */
+.topbar {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 24px; align-items: center;
+  padding: 16px 24px; background: var(--surface); border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 2;
+}
+.brand { display: flex; gap: 12px; align-items: center; }
+.brand-badge {
+  width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--accent); color: #fff; font-weight: 700; letter-spacing: .5px;
+}
+.brand h1 { font-size: 17px; margin: 0; font-weight: 600; }
+.device { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+
+.search { position: relative; max-width: 520px; width: 100%; justify-self: center; }
+.search svg { position: absolute; left: 12px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 2; }
+.search input {
+  width: 100%; padding: 10px 12px 10px 38px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text); font: inherit; outline: none;
+}
+.search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+.actions { display: flex; gap: 8px; }
+.icon-btn, .lang-btn {
+  height: 36px; min-width: 36px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-weight: 600;
+  display: grid; place-items: center;
+}
+.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.icon-btn:hover, .lang-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Hinweisleiste */
+.banner { margin: 16px 24px 0; padding: 10px 14px; border-radius: 8px; background: var(--err-soft); color: var(--err); }
+
+/* Kategorie-Reiter */
+.tabs { display: flex; gap: 8px; padding: 16px 24px 4px; flex-wrap: wrap; }
+.tab {
+  padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); cursor: pointer; font: inherit;
+}
+.tab .count { color: var(--muted); margin-left: 6px; font-size: 12px; }
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tab[aria-selected="true"] .count { color: rgba(255,255,255,.8); }
+
+/* Karten */
+main { padding: 16px 24px 32px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 16px; display: flex; flex-direction: column; gap: 10px; min-height: 190px;
+}
+.card-head { display: flex; gap: 12px; align-items: flex-start; }
+.card-icon {
+  width: 44px; height: 44px; flex: none; border-radius: 10px; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent);
+}
+.card-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.card h2 { font-size: 15px; margin: 2px 0 0; font-weight: 600; }
+.card .cat { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.card p.desc { margin: 0; color: var(--muted); line-height: 1.4; flex: 1; }
+
+.card-foot { display: flex; flex-direction: column; gap: 8px; }
+.btn {
+  align-self: flex-start; padding: 8px 18px; border-radius: 8px; border: none; cursor: pointer;
+  background: var(--accent); color: #fff; font: inherit; font-weight: 600;
+}
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+
+.progress { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.progress > span { display: block; height: 100%; background: var(--accent); transition: width .3s ease; }
+.status { font-size: 12px; color: var(--muted); }
+.status.ok { color: var(--ok); font-weight: 600; }
+.error-box { background: var(--err-soft); color: var(--err); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.4; }
+
+.empty { text-align: center; color: var(--muted); margin-top: 48px; }
+
+/* Produkt-Ergänzungen */
+.brand-logo { width: 40px; height: 40px; border-radius: 10px; object-fit: contain; background: var(--surface); }
+.card-icon img { width: 30px; height: 30px; object-fit: contain; }
+.support { margin: 0 24px 24px; padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); color: var(--text); font-size: 13px; }
+.banner.info { background: var(--accent-soft); color: var(--text); }
+@media (max-width: 720px) {
+  .topbar { grid-template-columns: 1fr auto; }
+  .search { grid-column: 1 / -1; grid-row: 2; max-width: none; }
+}
+/* PIN-Dialog */
+.pin-dialog { border: none; border-radius: 12px; padding: 24px; max-width: 420px; width: calc(100% - 32px); box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+.pin-dialog::backdrop { background: rgba(15, 23, 42, .55); }
+.pin-dialog h2 { margin: 0 0 8px; font-size: 18px; }
+.pin-dialog label { display: block; margin: 12px 0; font-weight: 600; font-size: 14px; }
+.pin-dialog input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 10px; font-size: 18px; letter-spacing: 4px; border: 1px solid #c8ced8; border-radius: 8px; }
+.pin-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

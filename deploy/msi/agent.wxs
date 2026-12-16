@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI für den EDGAR-Agenten (WiX Toolset v5).
+  Gebaut in der CI (.github/workflows/ci.yml, Job "agent-msi").
+
+  Installation (Administrator):
+    msiexec /i edgar-agent-x64.msi BOOTSTRAP=<Base64 der bootstrap.json> ENROLLTOKEN=pt_... /qn
+
+  BOOTSTRAP und ENROLLTOKEN sind "Hidden": Sie erscheinen nicht im MSI-Log.
+  Das MSI legt beide in HKLM\SOFTWARE\EDGAR\Agent ab (nur SYSTEM und
+  Administratoren). Beim ersten Start registriert sich der Agent damit und
+  löscht das Token anschließend.
+
+  Variablen beim Bauen (-d): Version (x.y.z), AgentExe (Pfad zur EXE),
+  optional KioskExe (Pfad zur Kiosk-App). Mit KioskExe enthält das Paket den
+  Software-Kiosk: Programm, Autostart bei jeder Anmeldung (nur Symbol im
+  Infobereich) und Eintrag im Startmenü. Ohne Kiosk installieren: NOKIOSK=1.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="EDGAR Agent"
+           Manufacturer="EDGAR"
+           Version="$(var.Version)"
+           UpgradeCode="6F3C2B1E-8D47-4E0A-9B52-1C7A9E5D3F10"
+           Scope="perMachine"
+           Compressed="yes"
+           InstallerVersion="500">
+
+    <SummaryInformation Description="EDGAR Agent – Verwaltung, Inventar und Softwareverteilung" />
+
+    <!-- Neue Version ersetzt die alte; ältere Version über neuere installieren ist nicht erlaubt. -->
+    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version des EDGAR Agent ist bereits installiert."
+                  Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Nur 64-Bit-Windows -->
+    <Launch Condition="VersionNT64" Message="Der EDGAR Agent benötigt ein 64-Bit-Windows." />
+    <Launch Condition="Privileged" Message="Die Installation erfordert Administratorrechte." />
+
+    <Property Id="BOOTSTRAP" Hidden="yes" Secure="yes" />
+    <Property Id="ENROLLTOKEN" Hidden="yes" Secure="yes" />
+    <Property Id="NOKIOSK" Secure="yes" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPCONTACT" Value="IT-Abteilung" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="EdgarFolder" Name="EDGAR">
+        <Directory Id="INSTALLFOLDER" Name="Agent" />
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="AgentComponents" Directory="INSTALLFOLDER">
+
+      <!-- Programm + Windows-Dienst -->
+      <Component Id="AgentExe" Bitness="always64">
+        <File Id="AgentExeFile" Source="$(var.AgentExe)" Name="edgar-agent.exe" KeyPath="yes" />
+
+        <ServiceInstall Id="AgentService"
+                        Name="EdgarAgent"
+                        DisplayName="EDGAR Agent"
+                        Description="Verwaltung, Inventar und Softwareverteilung (EDGAR)"
+                        Type="ownProcess"
+                        Start="auto"
+                        Account="LocalSystem"
+                        ErrorControl="normal"
+                        Vital="yes">
+          <ServiceConfig DelayedAutoStart="yes" OnInstall="yes" OnReinstall="yes" />
+          <!-- Nach Absturz: neu starten (30 s, 60 s, 5 min), Zähler täglich zurücksetzen -->
+          <util:ServiceConfig FirstFailureActionType="restart"
+                              SecondFailureActionType="restart"
+                              ThirdFailureActionType="restart"
+                              RestartServiceDelayInSeconds="60"
+                              ResetPeriodInDays="1" />
+        </ServiceInstall>
+
+        <ServiceControl Id="AgentServiceControl"
+                        Name="EdgarAgent"
+                        Start="install"
+                        Stop="both"
+                        Remove="uninstall"
+                        Wait="yes" />
+      </Component>
+
+      <!-- Registrierungsdaten nur schreiben, wenn sie übergeben wurden.
+           Rechte: ausschließlich SYSTEM und Administratoren (ersetzt geerbte Rechte). -->
+      <Component Id="EnrollData" Condition="BOOTSTRAP AND ENROLLTOKEN" Bitness="always64">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\EDGAR\Agent">
+          <!-- SDDL statt Gruppennamen: sprachunabhängig (auf deutschem Windows heißt die Gruppe "Administratoren").
+               P = geerbte Rechte entfernen, KA = Vollzugriff, SY = SYSTEM, BA = Administratoren -->
+          <PermissionEx Sddl="D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)" />
+          <RegistryValue Name="Bootstrap" Type="string" Value="[BOOTSTRAP]" KeyPath="yes" />
+          <RegistryValue Name="EnrollToken" Type="string" Value="[ENROLLTOKEN]" />
+        </RegistryKey>
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="EDGAR Agent" Level="1">
+      <ComponentGroupRef Id="AgentComponents" />
+    </Feature>
+<?ifdef KioskExe?>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <ComponentGroup Id="KioskComponents" Directory="INSTALLFOLDER">
+      <Component Id="KioskExe" Bitness="always64">
+        <File Id="KioskExeFile" Source="$(var.KioskExe)" Name="edgar-kiosk.exe" KeyPath="yes">
+          <Shortcut Id="KioskStartMenu" Directory="ProgramMenuFolder" Name="Software-Kiosk"
+                    Description="Software und Hilfsmittel selbst installieren" WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+        </File>
+        <!-- Autostart für alle Benutzer: nur Symbol im Infobereich, Fenster per Klick -->
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Run" Name="EdgarKiosk"
+                       Type="string" Value="&quot;[INSTALLFOLDER]edgar-kiosk.exe&quot; --tray" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Kiosk" Title="Software-Kiosk" Level="1">
+      <Level Value="0" Condition="NOKIOSK = 1" />
+      <ComponentGroupRef Id="KioskComponents" />
+    </Feature>
+<?endif?>
+  </Package>
+</Wix>

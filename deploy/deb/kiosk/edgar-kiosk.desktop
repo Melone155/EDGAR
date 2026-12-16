@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Software-Kiosk
+Name[en]=Software Kiosk
+Comment=Software und Hilfsmittel selbst installieren
+Comment[en]=Install approved software yourself
+Exec=/usr/bin/edgar-kiosk
+Icon=system-software-install
+Terminal=false
+Categories=System;PackageManager;
+StartupNotify=true

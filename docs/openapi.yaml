@@ -1,0 +1,772 @@
+openapi: 3.1.0
+info:
+  title: EDGAR – Verwaltungs-API
+  version: "1"
+  description: |
+    REST-API der Weboberfläche und des Admin-Clients. Die Oberfläche nutzt ausschließlich diese API.
+
+    **Anmeldung:** Sitzungs-Cookie (`__Host-edgar_sid` bei HTTPS, sonst `edgar_sid`), HttpOnly, SameSite=Lax.
+    Eine Sitzung ist erst nach dem zweiten Faktor (TOTP) oder nach SSO (OIDC) voll gültig.
+    Ablauf: `POST /auth/login` → `POST /auth/mfa` (oder bei neuem Konto `POST /auth/totp/begin` + `/auth/totp/confirm`).
+
+    **Ändernde Anfragen** (POST/PUT/DELETE) brauchen:
+    - den Header `X-CSRF-Token` mit dem Wert `csrfToken` aus der Antwort von `GET /me` bzw. der Anmeldung, und
+    - einen `Origin`- (oder `Referer`-)Header gleich der konfigurierten `EDGAR_PUBLIC_URL`.
+
+    **Fehler** haben immer die Form `{"error": {"code": "...", "message": "...", "requestId": "..."}}`.
+    Die `requestId` steht auch im Header `X-Request-Id` und im Server-Log.
+
+    **Rollen:** Es gibt nur die Rolle Administrator. Jede ändernde Aktion erzeugt einen Eintrag im Audit-Log (Hash-Kette).
+
+    Die Agent-Schnittstelle (`/agent/v1/...`, mTLS mit Gerätezertifikat) und die OSD-Schnittstelle
+    (`/osd/...`, Installations-Token) sind nicht Teil dieser API. Sie werden nur von Agent bzw. Installer genutzt.
+
+    Diese Datei wird gegen den Quelltext geprüft (`internal/server/httpapi/openapi_test.go`): Jede Route muss hier stehen und umgekehrt.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+tags:
+  - name: Anmeldung
+  - name: Administratoren
+  - name: Audit
+  - name: Geräte
+  - name: Agent-Updates
+  - name: Aufgaben
+  - name: Aufträge
+  - name: Repository
+  - name: Kiosk
+  - name: Updates
+  - name: Schwachstellen
+  - name: Sicherheit
+  - name: OS-Deployment
+  - name: Agentlos
+    description: Linux-Geräte ohne Agent (SSH, Debian/Ubuntu)
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-edgar_sid
+      description: Sitzungs-Cookie. Ändernde Anfragen zusätzlich mit Header `X-CSRF-Token`.
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    sha:
+      name: sha
+      in: path
+      required: true
+      description: SHA-256 der Datei (64 Hex-Zeichen)
+      schema: { type: string, pattern: "^[0-9a-f]{64}$" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, examples: [unauthenticated, bad_csrf, bad_origin, not_found, validation, conflict, rate_limited, internal] }
+            message: { type: string, description: Meldung auf Deutsch }
+            requestId: { type: string }
+    AgentlessInput:
+      type: object
+      required: [address, username, level]
+      properties:
+        name: { type: string, description: Anzeigename (Standard = Adresse) }
+        address: { type: string, description: Hostname oder IP-Adresse }
+        port: { type: integer, default: 22 }
+        username: { type: string, description: "Benutzer auf dem Zielsystem (z. B. edgar; root nur, wenn sudo fehlt)" }
+        level: { type: string, enum: [inventory, manage], description: "inventory = nur lesen ohne Root; manage = Updates und Aufgaben (sudo ohne Kennwort)" }
+        paused: { type: boolean }
+        hostKeyFingerprint: { type: string, description: "nur beim Anlegen: erwarteter Host-Key (SHA256:…); stimmt er, gilt er als bestätigt" }
+  responses:
+    Fehler:
+      description: Fehler (400 ungültig, 401 nicht angemeldet, 403 CSRF/Herkunft, 404 nicht gefunden, 409 Konflikt, 429 zu viele Versuche)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    OK:
+      description: Erfolg (JSON)
+    Leer:
+      description: Erfolg ohne Inhalt (204)
+paths:
+  /api/v1/version:
+    get:
+      tags: [Anmeldung]
+      summary: Server-Version und Commit
+      security: []
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+
+  /api/v1/setup/status:
+    get:
+      tags: [Anmeldung]
+      summary: Ist die Erst-Einrichtung nötig?
+      security: []
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/setup:
+    post:
+      tags: [Anmeldung]
+      summary: Erst-Einrichtung (ersten Administrator anlegen)
+      description: Nur solange kein Administrator existiert und nur mit dem Einrichtungscode aus dem Server-Log. Ratenbegrenzt.
+      security: []
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/auth/login:
+    post:
+      tags: [Anmeldung]
+      summary: Anmeldung mit Benutzername und Passwort (erster Schritt)
+      description: Liefert eine halbe Sitzung (`state` = `mfa_required` oder `totp_enroll_required`). Nach 5 Fehlversuchen 15 Minuten gesperrt. Ratenbegrenzt je IP.
+      security: []
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/auth/mfa:
+    post:
+      tags: [Anmeldung]
+      summary: Zweiter Faktor (TOTP-Code)
+      description: Ersetzt die halbe Sitzung durch eine neue, voll gültige. Ein Code gilt nur einmal.
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/auth/totp/begin:
+    post:
+      tags: [Anmeldung]
+      summary: TOTP einrichten – Schlüssel und QR-Code
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/auth/totp/confirm:
+    post:
+      tags: [Anmeldung]
+      summary: TOTP einrichten – mit erstem Code bestätigen
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/auth/logout:
+    post:
+      tags: [Anmeldung]
+      summary: Abmelden (Sitzung löschen)
+      responses: { "204": { $ref: "#/components/responses/Leer" } }
+  /api/v1/auth/oidc/providers:
+    get:
+      tags: [Anmeldung]
+      summary: Konfigurierte SSO-Anbieter (OIDC)
+      security: []
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/auth/oidc/{id}/start:
+    get:
+      tags: [Anmeldung]
+      summary: SSO starten (Weiterleitung zum Identitätsanbieter, PKCE, state, nonce)
+      security: []
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "302": { description: Weiterleitung } }
+  /api/v1/auth/oidc/{id}/callback:
+    get:
+      tags: [Anmeldung]
+      summary: Rückkehr vom Identitätsanbieter
+      security: []
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "302": { description: Weiterleitung zur Oberfläche } }
+  /api/v1/auth/desktop/exchange:
+    post:
+      tags: [Anmeldung]
+      summary: Admin-Client – Einmalcode aus der SSO-Anmeldung gegen Sitzung tauschen (PKCE)
+      security: []
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/me:
+    get:
+      tags: [Anmeldung]
+      summary: Eigener Anmeldezustand, Benutzer und CSRF-Token
+      responses: { "200": { $ref: "#/components/responses/OK" }, "401": { $ref: "#/components/responses/Fehler" } }
+  /api/v1/me/password:
+    post:
+      tags: [Anmeldung]
+      summary: Eigenes Passwort ändern (beendet alle anderen Sitzungen)
+      description: Mindestens 12 Zeichen, nicht leicht erratbar (kein Benutzername, keine häufigen Passwörter). Ratenbegrenzt.
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+
+  /api/v1/admins:
+    get:
+      tags: [Administratoren]
+      summary: Administratoren auflisten
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+    post:
+      tags: [Administratoren]
+      summary: Lokalen Administrator anlegen (muss beim ersten Login Passwort ändern und TOTP einrichten)
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/admins/{id}/activate:
+    post:
+      tags: [Administratoren]
+      summary: Administrator aktivieren
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/admins/{id}/deactivate:
+    post:
+      tags: [Administratoren]
+      summary: Administrator deaktivieren (nicht sich selbst, nicht den letzten)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/admins/{id}/reset-mfa:
+    post:
+      tags: [Administratoren]
+      summary: Zweiten Faktor zurücksetzen (Neueinrichtung beim nächsten Login)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+
+  /api/v1/audit:
+    get:
+      tags: [Audit]
+      summary: Audit-Log seitenweise (neueste zuerst)
+      parameters:
+        - { name: before, in: query, schema: { type: integer }, description: Nur Einträge mit kleinerer laufender Nummer }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500 } }
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/audit/verify:
+    post:
+      tags: [Audit]
+      summary: Hash-Kette des Audit-Logs vollständig prüfen
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/audit/export:
+    get:
+      tags: [Audit]
+      summary: Audit-Log als JSON Lines herunterladen
+      responses: { "200": { description: application/x-ndjson } }
+
+  /api/v1/devices:
+    get:
+      tags: [Geräte]
+      summary: Geräte auflisten
+      parameters: [{ name: all, in: query, schema: { type: string, enum: ["1"] }, description: auch gesperrte Geräte }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/devices/{id}:
+    get:
+      tags: [Geräte]
+      summary: Gerät mit Inventar
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, "404": { $ref: "#/components/responses/Fehler" } }
+  /api/v1/devices/{id}/revoke:
+    post:
+      tags: [Geräte]
+      summary: Gerät sperren (Zertifikat ungültig, Verbindung wird getrennt)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/devices/{id}/inventory:
+    post:
+      tags: [Geräte]
+      summary: Gerät um neues Inventar bitten
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "202": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/enrollment-tokens:
+    get:
+      tags: [Geräte]
+      summary: Registrierungstokens auflisten
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+    post:
+      tags: [Geräte]
+      summary: Registrierungstoken erzeugen (Klartext nur in dieser Antwort)
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/enrollment-tokens/{id}/revoke:
+    post:
+      tags: [Geräte]
+      summary: Registrierungstoken widerrufen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/agent/bootstrap:
+    get:
+      tags: [Geräte]
+      summary: Server-URL und CA-Zertifikat für die Agent-Installation
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+
+  /api/v1/agent-releases:
+    get:
+      tags: [Agent-Updates]
+      summary: Agent-Versionen auflisten
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+    post:
+      tags: [Agent-Updates]
+      summary: Agent-Version hochladen (multipart, Signatur vor der Datei)
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/agent-releases/{id}/rollout:
+    post:
+      tags: [Agent-Updates]
+      summary: Version für einen Ring freigeben (Test, Pilot, alle)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/agent-releases/{id}:
+    delete:
+      tags: [Agent-Updates]
+      summary: Agent-Version löschen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/devices/{id}/update-ring:
+    post:
+      tags: [Agent-Updates]
+      summary: Update-Ring des Agenten für ein Gerät setzen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+
+  /api/v1/task-step-types:
+    get:
+      tags: [Aufgaben]
+      summary: Verfügbare Schritt-Typen mit Parametern
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/tasks:
+    get:
+      tags: [Aufgaben]
+      summary: Aufgaben auflisten
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+    post:
+      tags: [Aufgaben]
+      summary: Aufgabe anlegen (mit erstem Entwurf)
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/tasks/{id}:
+    get:
+      tags: [Aufgaben]
+      summary: Aufgabe mit allen Versionen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, "404": { $ref: "#/components/responses/Fehler" } }
+  /api/v1/tasks/{id}/draft:
+    put:
+      tags: [Aufgaben]
+      summary: Entwurf speichern
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/tasks/{id}/archive:
+    post:
+      tags: [Aufgaben]
+      summary: Aufgabe archivieren
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/tasks/import:
+    post:
+      tags: [Aufgaben]
+      summary: Aufgabe aus Exportdatei importieren (als Entwurf)
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/task-versions/{id}:
+    get:
+      tags: [Aufgaben]
+      summary: Eine Version einer Aufgabe
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, "404": { $ref: "#/components/responses/Fehler" } }
+  /api/v1/task-versions/{id}/{action}:
+    post:
+      tags: [Aufgaben]
+      summary: Freigabe-Ablauf – `test` (zum Test), `release` (freigeben, signieren), `reject` (zurückweisen)
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [test, release, reject] } }
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/task-versions/{id}/export:
+    get:
+      tags: [Aufgaben]
+      summary: Version exportieren (JSON mit Dateiverweisen)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/bundles:
+    get:
+      tags: [Aufgaben]
+      summary: Bündel auflisten
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+    post:
+      tags: [Aufgaben]
+      summary: Bündel anlegen
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/bundles/{id}:
+    get:
+      tags: [Aufgaben]
+      summary: Bündel
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+    put:
+      tags: [Aufgaben]
+      summary: Bündel ändern
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/bundles/{id}/archive:
+    post:
+      tags: [Aufgaben]
+      summary: Bündel archivieren
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/bundles/{id}/run:
+    post:
+      tags: [Aufträge]
+      summary: Bündel auf Geräten ausführen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+
+  /api/v1/jobs:
+    get:
+      tags: [Aufträge]
+      summary: Aufträge auflisten
+      parameters: [{ name: limit, in: query, schema: { type: integer } }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+    post:
+      tags: [Aufträge]
+      summary: Auftrag anlegen (freigegebene Aufgabenversion auf Geräte, sofort oder geplant)
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/jobs/{id}:
+    get:
+      tags: [Aufträge]
+      summary: Auftrag mit Ausführungen je Gerät
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/executions/{id}:
+    get:
+      tags: [Aufträge]
+      summary: Ausführung mit Schrittprotokoll
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/executions/{id}/cancel:
+    post:
+      tags: [Aufträge]
+      summary: Ausführung abbrechen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/devices/{id}/executions:
+    get:
+      tags: [Aufträge]
+      summary: Ausführungen eines Geräts
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+
+  /api/v1/repo:
+    get:
+      tags: [Repository]
+      summary: Dateien im Repository
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+    post:
+      tags: [Repository]
+      summary: Datei hochladen (multipart; Felder folder, description, file)
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/repo/{sha}:
+    delete:
+      tags: [Repository]
+      summary: Datei löschen (nur wenn von keiner Aufgabe genutzt)
+      parameters: [{ $ref: "#/components/parameters/sha" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/repo/{sha}/download:
+    get:
+      tags: [Repository]
+      summary: Datei herunterladen
+      parameters: [{ $ref: "#/components/parameters/sha" }]
+      responses: { "200": { description: Datei } }
+
+  /api/v1/kiosk:
+    get:
+      tags: [Kiosk]
+      summary: Kategorien, Einträge und Erscheinungsbild
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/kiosk/categories:
+    post:
+      tags: [Kiosk]
+      summary: Kategorie anlegen
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/kiosk/categories/{id}:
+    put:
+      tags: [Kiosk]
+      summary: Kategorie ändern
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+    delete:
+      tags: [Kiosk]
+      summary: Kategorie löschen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/kiosk/items:
+    post:
+      tags: [Kiosk]
+      summary: Kiosk-Eintrag anlegen
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/kiosk/items/{id}:
+    put:
+      tags: [Kiosk]
+      summary: Kiosk-Eintrag ändern
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+    delete:
+      tags: [Kiosk]
+      summary: Kiosk-Eintrag löschen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/kiosk/branding:
+    put:
+      tags: [Kiosk]
+      summary: Erscheinungsbild (Name, Farbe, Logo, Hilfetexte)
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/kiosk/preview:
+    get:
+      tags: [Kiosk]
+      summary: Vorschau des Katalogs je Betriebssystem
+      parameters: [{ name: os, in: query, schema: { type: string, enum: [windows, linux, darwin] } }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+
+  /api/v1/updates/overview:
+    get:
+      tags: [Updates]
+      summary: Übersicht Update-Stand, Ringe, Einstellungen
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/updates/catalog:
+    get:
+      tags: [Updates]
+      summary: Bekannte Updates mit Freigabestatus
+      parameters: [{ name: platform, in: query, schema: { type: string, enum: [windows, linux] } }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/updates/compliance:
+    get:
+      tags: [Updates]
+      summary: Update-Stand je Gerät
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/updates/approve:
+    post:
+      tags: [Updates]
+      summary: Updates freigeben
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/updates/decline:
+    post:
+      tags: [Updates]
+      summary: Updates ablehnen
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/updates/rings:
+    post:
+      tags: [Updates]
+      summary: Update-Ring anlegen
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/updates/rings/{id}:
+    put:
+      tags: [Updates]
+      summary: Update-Ring ändern (Verzögerung, Wartungsfenster, Neustart)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+    delete:
+      tags: [Updates]
+      summary: Update-Ring löschen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/updates/assign:
+    post:
+      tags: [Updates]
+      summary: Geräte einem Update-Ring zuordnen
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/updates/settings:
+    put:
+      tags: [Updates]
+      summary: Update-Einstellungen (Quelle, Cache, WSUS, apt-Proxy, automatische Freigabe)
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/devices/{id}/updates:
+    get:
+      tags: [Updates]
+      summary: Updates eines Geräts
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/devices/{id}/updates/scan:
+    post:
+      tags: [Updates]
+      summary: Gerät um Update-Suche bitten
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "202": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+
+  /api/v1/vulns/overview:
+    get:
+      tags: [Schwachstellen]
+      summary: Übersicht nach Schweregrad, Feeds, Einstellungen
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/vulns:
+    get:
+      tags: [Schwachstellen]
+      summary: Schwachstellen mit betroffenen Geräten
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/vulns/item/{id}:
+    get:
+      tags: [Schwachstellen]
+      summary: Schwachstelle (CVE) mit Fundstellen
+      parameters: [{ name: id, in: path, required: true, schema: { type: string }, description: CVE- oder Advisory-Kennung }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, "404": { $ref: "#/components/responses/Fehler" } }
+  /api/v1/vulns/refresh:
+    post:
+      tags: [Schwachstellen]
+      summary: Feeds sofort neu laden
+      responses: { "202": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/vulns/settings:
+    put:
+      tags: [Schwachstellen]
+      summary: Einstellungen (Feeds an/aus)
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/vulns/mappings:
+    get:
+      tags: [Schwachstellen]
+      summary: Software-Zuordnungen (Name → CPE)
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+    post:
+      tags: [Schwachstellen]
+      summary: Software-Zuordnung anlegen
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/vulns/mappings/{id}:
+    put:
+      tags: [Schwachstellen]
+      summary: Software-Zuordnung ändern
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+    delete:
+      tags: [Schwachstellen]
+      summary: Software-Zuordnung löschen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/devices/{id}/vulns:
+    get:
+      tags: [Schwachstellen]
+      summary: Schwachstellen eines Geräts
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+
+  /api/v1/security/overview:
+    get:
+      tags: [Sicherheit]
+      summary: Übersicht Defender und Verschlüsselung
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/security/devices:
+    get:
+      tags: [Sicherheit]
+      summary: Sicherheitsstatus aller Geräte
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/security/actions:
+    post:
+      tags: [Sicherheit]
+      summary: Schnellaktion auf Geräten (Defender-Update/Scan, BitLocker aktivieren/rotieren/aussetzen …)
+      description: Nur Aktionen aus einer festen Liste. Wird als signierter Auftrag ausgeführt.
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/security/keys:
+    get:
+      tags: [Sicherheit]
+      summary: Wiederherstellungsschlüssel suchen (nur Kennung, ohne Schlüssel)
+      parameters: [{ name: q, in: query, schema: { type: string }, description: Gerätename oder Schlüssel-ID (Anfang) }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/security/keys/{id}/reveal:
+    post:
+      tags: [Sicherheit]
+      summary: Wiederherstellungsschlüssel anzeigen (Grund Pflicht, Audit-Eintrag)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/devices/{id}/security:
+    get:
+      tags: [Sicherheit]
+      summary: Sicherheitsstatus eines Geräts mit Schlüsselliste
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/devices/{id}/security/refresh:
+    post:
+      tags: [Sicherheit]
+      summary: Gerät um aktuellen Sicherheitsstatus bitten
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "202": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+
+  /api/v1/osd/overview:
+    get:
+      tags: [OS-Deployment]
+      summary: Dienststatus, Zuweisungen, Vorlagen, Medien, unbekannte PXE-Geräte
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/osd/templates:
+    post:
+      tags: [OS-Deployment]
+      summary: Vorlage anlegen
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/osd/templates/{id}:
+    put:
+      tags: [OS-Deployment]
+      summary: Vorlage ändern
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+    delete:
+      tags: [OS-Deployment]
+      summary: Vorlage löschen (nicht, solange offene Zuweisungen sie nutzen)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/osd/assignments:
+    post:
+      tags: [OS-Deployment]
+      summary: Zuweisung anlegen (Gerät wird beim nächsten Netzwerkstart neu installiert)
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/osd/assignments/{id}:
+    get:
+      tags: [OS-Deployment]
+      summary: Zuweisung mit Protokoll
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+    delete:
+      tags: [OS-Deployment]
+      summary: Beendete Zuweisung löschen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/osd/assignments/{id}/cancel:
+    post:
+      tags: [OS-Deployment]
+      summary: Offene Zuweisung abbrechen
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/osd/assignments/{id}/retry:
+    post:
+      tags: [OS-Deployment]
+      summary: Beendete Zuweisung wiederholen (neues Token, neues Kennwort)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "204": { $ref: "#/components/responses/Leer" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/osd/assignments/{id}/password:
+    post:
+      tags: [OS-Deployment]
+      summary: Kennwort des lokalen Administrators anzeigen (Grund Pflicht, Audit-Eintrag)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/devices/{id}/osd-identity:
+    get:
+      tags: [OS-Deployment]
+      summary: MAC-Adressen und SMBIOS-UUID eines Geräts aus dem Inventar
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+  /api/v1/agentless:
+    get:
+      tags: [Agentlos]
+      summary: Agentlose Linux-Geräte (SSH) mit Verbindungsangaben auflisten
+      responses: { "200": { $ref: "#/components/responses/OK" } }
+    post:
+      tags: [Agentlos]
+      summary: Agentloses Gerät anlegen (Server erzeugt den SSH-Schlüssel; Antwort enthält die authorized_keys-Zeile)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AgentlessInput" } } } }
+      responses: { "201": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/agentless/{id}:
+    get:
+      tags: [Agentlos]
+      summary: Agentloses Gerät
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+    put:
+      tags: [Agentlos]
+      summary: Adresse, Benutzer, Stufe oder Pause ändern (Host-Key bleibt fest)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AgentlessInput" } } } }
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/agentless/{id}/probe:
+    post:
+      tags: [Agentlos]
+      summary: Verbindung prüfen (zeigt den Host-Key; Befehle nur bei bestätigtem Host-Key)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/agentless/{id}/hostkey:
+    post:
+      tags: [Agentlos]
+      summary: Zuletzt gesehenen Host-Key bestätigen (Fingerabdruck muss übereinstimmen)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fingerprint], properties: { fingerprint: { type: string, example: "SHA256:…" } } } } } }
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+    delete:
+      tags: [Agentlos]
+      summary: Bestätigten Host-Key verwerfen (z. B. nach Neuinstallation des Zielsystems)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/agentless/{id}/rotate-key:
+    post:
+      tags: [Agentlos]
+      summary: Neuen SSH-Schlüssel erzeugen (gilt ab der ersten erfolgreichen Anmeldung)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }
+  /api/v1/agentless/{id}/request:
+    post:
+      tags: [Agentlos]
+      summary: Inventar oder Update-Suche beim nächsten Worker-Durchlauf (innerhalb einer Minute)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [what], properties: { what: { type: string, enum: [inventory, scan] } } } } } }
+      responses: { "202": { $ref: "#/components/responses/OK" }, default: { $ref: "#/components/responses/Fehler" } }

@@ -1,0 +1,18 @@
+{
+  "package": "edgar-agent",
+  "maintainer": "EDGAR Maintainers <Melone155@users.noreply.github.com>",
+  "description": "EDGAR Agent – Verwaltung, Inventar und Softwareverteilung\nVerbindet das Gerät mit dem EDGAR-Server: Inventar, Aufgaben\n(Skripte, Pakete, Dienste), Software-Kiosk und Selbstupdate.",
+  "section": "admin",
+  "priority": "optional",
+  "depends": "systemd, apt, dpkg",
+  "recommends": "dmidecode, pciutils",
+  "files": [
+    {"src": "${BIN}", "dst": "/usr/bin/edgar-agent", "mode": "0755"},
+    {"src": "agent/edgar-agent.service", "dst": "/lib/systemd/system/edgar-agent.service", "mode": "0644"}
+  ],
+  "scripts": {
+    "postinst": "agent/postinst",
+    "prerm": "agent/prerm",
+    "postrm": "agent/postrm"
+  }
+}

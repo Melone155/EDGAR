@@ -1,0 +1,27 @@
+{
+  "providers": [
+    {
+      "id": "pocketid",
+      "name": "Pocket ID",
+      "issuer": "https://id.example.com",
+      "clientId": "HIER-CLIENT-ID",
+      "clientSecretFile": "/etc/edgar/oidc/pocketid.secret",
+      "scopes": ["openid", "profile", "email", "groups"],
+      "usernameClaim": "preferred_username",
+      "groupsClaim": "groups",
+      "allowedGroups": ["edgar-admins"],
+      "caFile": "/etc/edgar/oidc/firmen-root-ca.pem"
+    },
+    {
+      "id": "entra",
+      "name": "Microsoft Entra ID",
+      "issuer": "https://login.microsoftonline.com/HIER-TENANT-ID/v2.0",
+      "clientId": "HIER-APPLICATION-ID",
+      "clientSecretFile": "/etc/edgar/oidc/entra.secret",
+      "scopes": ["openid", "profile", "email"],
+      "usernameClaim": "preferred_username",
+      "groupsClaim": "groups",
+      "allowedGroups": ["HIER-OBJEKT-ID-DER-ENTRA-GRUPPE"]
+    }
+  ]
+}
