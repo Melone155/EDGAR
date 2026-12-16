@@ -94,7 +94,8 @@ jobs:
       - name: Gesamttest als root (Inventar, Aufgaben, Kiosk)
         run: |
           go test -c -o /tmp/agentapi.test ./internal/server/agentapi
-          sudo -E env "PATH=$PATH" EDGAR_LINUX_E2E=1 /tmp/agentapi.test -test.run 'TestLinux' -test.v -test.timeout 20m
+          # sudo-rs (ab Ubuntu 25.10) kennt kein "sudo -E": Variablen ausdrücklich übergeben
+          sudo env "PATH=$PATH" "EDGAR_TEST_DB_URL=$EDGAR_TEST_DB_URL" EDGAR_LINUX_E2E=1 /tmp/agentapi.test -test.run 'TestLinux' -test.v -test.timeout 20m
       - name: Pakete bauen (amd64, arm64)
         run: |
           V="0.1.${GITHUB_RUN_NUMBER}"

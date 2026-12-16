@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -40,8 +41,13 @@ func (s *installSpy) count() int { s.mu.Lock(); defer s.mu.Unlock(); return len(
 func signedRelease(t *testing.T, priv ed25519.PrivateKey, version string, content []byte) release.Signed {
 	t.Helper()
 	sum := sha256.Sum256(content)
-	m := release.Manifest{Product: release.Product, Version: version, OS: "windows", Arch: "amd64", Format: "msi",
-		File: "edgar-agent-" + version + "-x64.msi", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(content)), Created: time.Now().UTC()}
+	// Der Agent nimmt nur Pakete für sein eigenes System an -> passend zum Testrechner bauen.
+	format := map[string]string{"windows": "msi", "darwin": "pkg"}[runtime.GOOS]
+	if format == "" {
+		format = "deb"
+	}
+	m := release.Manifest{Product: release.Product, Version: version, OS: runtime.GOOS, Arch: runtime.GOARCH, Format: format,
+		File: "edgar-agent-" + version + "." + format, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(content)), Created: time.Now().UTC()}
 	s, err := release.Sign(m, priv)
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +83,9 @@ func TestSignedUpdateFlow(t *testing.T) {
 	// Agent mit eingebautem Schlüssel und Installations-Attrappe.
 	spy := &installSpy{}
 	a := e.newAgent(t, e.ca.CertPEM, "m-upd")
+	info := a.c.Info()
+	info.OSFamily, info.Arch = runtime.GOOS, runtime.GOARCH
+	a.c.Info = func() agentproto.DeviceInfo { return info }
 	a.c.Updater = &update.Updater{Dir: t.TempDir(), CurrentVersion: "0.1.0-test", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Keys: []ed25519.PublicKey{pub}, Install: spy.install}
 	id, err := a.c.Enroll(ctx, e.token(t, 1))
