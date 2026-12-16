@@ -241,17 +241,39 @@ jobs:
             dist/edgar-kiosk.exe
             dist/edgar-release.exe
             dist/*.msi
-      - name: MSI probeweise installieren und entfernen
+      - name: MSI probeweise installieren und entfernen (ohne und mit Registrierungsdaten)
         shell: pwsh
         run: |
           $msi = (Get-ChildItem dist/*.msi).FullName
-          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v install.log" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 60; throw "Installation: $($p.ExitCode)" }
-          Get-Service EdgarAgent | Format-List Name, Status, StartType
-          & "$env:ProgramFiles\EDGAR\Agent\edgar-agent.exe" version
-          $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "Deinstallation: $($p.ExitCode)" }
-          if (Get-Service EdgarAgent -ErrorAction SilentlyContinue) { throw 'Dienst noch vorhanden' }
+          # Gültige, aber nicht erreichbare Server-Angaben: Der Dienst muss laufen und es weiter versuchen.
+          $rsa = [Security.Cryptography.RSA]::Create(2048)
+          $req = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=CI-Test', $rsa, 'SHA256', [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+          $ca = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(1)).ExportCertificatePem()
+          $boot = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@{ serverUrl = 'https://127.0.0.1:1'; ca = $ca } | ConvertTo-Json -Compress)))
+
+          function Stop-WithError($text) {
+            $log = "$env:ProgramData\EDGAR\Agent\logs\agent.log"
+            if (Test-Path $log) { Get-Content $log -Tail 20 }
+            $hint = (Select-String -Path install.log -Pattern 'Error \d{4}|Return value 3' | Select-Object -First 5 | ForEach-Object Line) -join ' | '
+            Get-Content install.log -Tail 60
+            Write-Host "::error::$text $hint"
+            exit 1
+          }
+          foreach ($props in '', "BOOTSTRAP=$boot ENROLLTOKEN=pt_ci") {
+            $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v install.log $props" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Stop-WithError "Installation: $($p.ExitCode)" }
+            Start-Sleep 5
+            if ((Get-Service EdgarAgent).Status -ne 'Running') { Stop-WithError 'Dienst läuft nicht' }
+            & "$env:ProgramFiles\EDGAR\Agent\edgar-agent.exe" version
+            if ($props) {
+              # Token darf nur für SYSTEM und Administratoren lesbar sein
+              $sddl = (Get-Acl 'HKLM:\SOFTWARE\EDGAR\Agent').Sddl; $sddl
+              if ($sddl -notmatch 'D:P' -or $sddl -match ';;;(BU|WD|AU|AC)\)') { Stop-WithError "Rechte am Registrierungsschlüssel: $sddl" }
+            }
+            $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart /l*v install.log" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Stop-WithError "Deinstallation: $($p.ExitCode)" }
+            if (Get-Service EdgarAgent -ErrorAction SilentlyContinue) { Stop-WithError 'Dienst noch vorhanden' }
+          }
 
   build:
     needs: test

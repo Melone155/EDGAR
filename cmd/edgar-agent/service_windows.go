@@ -46,13 +46,28 @@ func (handler) Execute(args []string, req <-chan svc.ChangeRequest, status chan<
 	if err != nil {
 		return false, 1
 	}
+	defer w.Close()
 	log := slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if err := runAgent(ctx, log); err != nil {
-			log.Error("Agent beendet mit Fehler", "fehler", err)
+		for {
+			err := runAgent(ctx, log)
+			if !errors.Is(err, errNotEnrolled) {
+				if err != nil {
+					log.Error("Agent beendet mit Fehler", "fehler", err)
+				}
+				return
+			}
+			// Noch nicht registriert: warten statt beenden. Sonst meldet Windows Installer
+			// einen Startfehler und macht die Installation rückgängig.
+			log.Warn("Agent wartet auf die Registrierung", "fehler", err)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Minute):
+			}
 		}
 	}()
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
@@ -72,7 +87,7 @@ func (handler) Execute(args []string, req <-chan svc.ChangeRequest, status chan<
 				return false, 0
 			}
 		case <-done:
-			// Agent hat sich selbst beendet (z. B. nicht registriert):
+			// Agent hat sich selbst beendet (unerwarteter Fehler):
 			// Fehlercode, damit die Wiederherstellungsaktion greift.
 			cancel()
 			return false, 1

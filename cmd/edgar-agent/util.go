@@ -22,7 +22,7 @@ type rotatingFile struct {
 	size    int64
 }
 
-func openLog(dir string) (io.Writer, error) {
+func openLog(dir string) (io.WriteCloser, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -38,6 +38,12 @@ func (r *rotatingFile) open() error {
 	st, _ := f.Stat()
 	r.f, r.size = f, st.Size()
 	return nil
+}
+
+func (r *rotatingFile) Close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.f.Close()
 }
 
 func (r *rotatingFile) Write(p []byte) (int, error) {

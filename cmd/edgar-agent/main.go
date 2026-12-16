@@ -177,7 +177,7 @@ func runAgent(ctx context.Context, log *slog.Logger) error {
 	log.Info("Agent startet", "version", version.Version, "daten", dataDir())
 	if err := ensureEnrolled(ctx, log); err != nil {
 		if errors.Is(err, errNoPending) {
-			return errors.New("nicht registriert und keine Registrierungsdaten vom Installationspaket (BOOTSTRAP/ENROLLTOKEN)")
+			return errNotEnrolled
 		}
 		return err
 	}

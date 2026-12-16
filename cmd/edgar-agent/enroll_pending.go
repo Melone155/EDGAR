@@ -14,6 +14,8 @@ import (
 
 var errNoPending = errors.New("keine vorbereitete Registrierung")
 
+var errNotEnrolled = errors.New("nicht registriert und keine Registrierungsdaten vom Installationspaket (BOOTSTRAP/ENROLLTOKEN)")
+
 // ensureEnrolled: Ist der Agent noch nicht registriert, aber hat das
 // Installationspaket Bootstrap und Token hinterlegt, registriert er sich
 // selbst (mit Wiederholung, falls der Server noch nicht erreichbar ist).
