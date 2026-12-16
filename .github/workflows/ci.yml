@@ -120,7 +120,7 @@ jobs:
           sudo journalctl -u edgar-agent --no-pager | tail -n 5
           sudo apt-get purge -y edgar-agent
           test ! -e /usr/bin/edgar-agent && test ! -d /var/lib/edgar-agent
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: agent-linux
           path: dist/*.deb
@@ -154,7 +154,7 @@ jobs:
           CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
         shell: pwsh
         run: ./scripts/sign-artifacts.ps1 -Files dist/admin-client/edgar-admin-windows-x64.exe -PfxBase64 $env:CODESIGN_PFX_B64 -PfxPassword $env:CODESIGN_PFX_PASSWORD
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: admin-client
           path: dist/admin-client/*
@@ -231,7 +231,7 @@ jobs:
             $n = 0; while ($view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)) { $n++ }
             "$table : $n Einträge"; if ($n -eq 0) { throw "Tabelle $table leer" }
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: agent-windows
           path: |
@@ -278,7 +278,7 @@ jobs:
           image-ref: edgar-server:ci
           format: cyclonedx
           output: sbom-edgar-server-image.cdx.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom
           path: sbom-*.cdx.json
