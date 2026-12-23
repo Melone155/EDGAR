@@ -1,5 +1,5 @@
 # Backup-Image: pg_dump und Dateispiegel, siehe backup/backup.sh
-FROM postgres:17-alpine
+FROM postgres:19-alpine
 COPY deploy/docker/backup/backup.sh /backup.sh
 ENTRYPOINT ["/bin/sh", "/backup.sh"]
 CMD []
